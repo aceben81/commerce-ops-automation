@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# push 할 커밋만 gitleaks 로 검사한다. gitleaks 가 없으면 경고만 하고 통과(결정: 2026-12-14).
+# scripts/setup-dev.sh 가 `git config core.hooksPath .githooks` 로 켠다.
+set -uo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: 경고 — gitleaks 가 없어 비밀값 검사를 건너뜀(설치: brew install gitleaks)" >&2
+  exit 0
+fi
+
+zero="0000000000000000000000000000000000000000"
+status=0
+# stdin: <local ref> <local sha> <remote ref> <remote sha>
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # 원격 가지 삭제
+  if [ "$remote_sha" = "$zero" ]; then
+    range="$local_sha --not --remotes" # 새 가지: 원격에 아직 없는 커밋
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  if ! gitleaks git --no-banner --redact --log-opts="$range" .; then
+    status=1
+  fi
+done
+
+if [ "$status" -ne 0 ]; then
+  echo "pre-push: gitleaks 가 비밀값을 찾아 push 를 막았습니다." >&2
+fi
+exit "$status"
