@@ -283,6 +283,30 @@ def test_anthropic_timeout_is_per_call_without_retry_and_becomes_timeout_error()
     assert len(api.calls) == 1
 
 
+def test_anthropic_count_tokens_sends_model_and_returns_input_tokens():
+    sent = []
+
+    class CountOnly:
+        def count_tokens(self, **params):
+            sent.append(params)
+            if params["system"] == "fail":
+                raise _status_error(anthropic.AuthenticationError, 401)
+            return SimpleNamespace(input_tokens=1234)
+
+        def create(self, **params):
+            raise AssertionError("토큰 세기는 messages.create 를 부르지 않는다")
+
+    p = _provider(CountOnly())
+    msgs = [{"role": "user", "content": "q"}]
+    assert p.count_tokens(system="sys", messages=msgs, tools=TOOLS) == 1234
+    assert sent[0] == {"model": DEFAULT_MODEL, "system": "sys", "messages": msgs, "tools": TOOLS}
+    p.count_tokens(system="s", messages=msgs)
+    assert "tools" not in sent[1]
+    with pytest.raises(LLMError) as e:  # SDK 예외는 LLMError 로만 나간다
+        p.count_tokens(system="fail", messages=msgs)
+    assert e.value.kind == "auth"
+
+
 def test_anthropic_without_key_raises(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(LLMError) as e:

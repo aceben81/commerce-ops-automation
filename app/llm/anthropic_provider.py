@@ -95,6 +95,26 @@ class AnthropicProvider:
         latency_ms = int((self._clock() - started) * 1000)
         return to_result(response, latency_ms=latency_ms, provider=self.name)
 
+    def count_tokens(
+        self,
+        *,
+        system: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+    ) -> int:
+        """이 모델로 보냈을 때의 입력 토큰 수(`messages.count_tokens`, 과금 없음). eval 예상 비용 계산용."""
+        params: dict[str, Any] = {"model": self.model, "system": system, "messages": messages}
+        if tools:
+            params["tools"] = tools
+        try:
+            return self._client.messages.count_tokens(**params).input_tokens
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
+            raise LLMError("auth", "API 키 인증 실패", status_code=e.status_code) from e
+        except anthropic.APIStatusError as e:
+            raise LLMError("api", f"토큰 세기 실패: {e.message}", status_code=e.status_code) from e
+        except anthropic.APIConnectionError as e:
+            raise LLMError("connection", "Anthropic API 에 연결하지 못했습니다") from e
+
 
 def to_result(response: Any, *, latency_ms: int, provider: str) -> LLMResult:
     """SDK 응답(Message)을 LLMResult 로 바꾼다. SDK 객체는 밖으로 내보내지 않는다."""
