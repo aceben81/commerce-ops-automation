@@ -72,7 +72,7 @@ def test_lambda_sends_to_webhook_from_ssm_and_logs_done_mark(lambda_env, posts, 
     assert result["notice_drafts_created"] == 0  # OPS_MAX_DRAFTS=0: Lambda 에서는 초안을 만들지 않는다
     done = [r.getMessage() for r in caplog.records if ALERT_DONE_MARK in r.getMessage()]
     assert done == [f"{ALERT_DONE_MARK} notified=True"]
-    assert FAKE_URL not in caplog.text  # 웹훅 값은 로그에 남지 않는다
+    assert FAKE_URL not in caplog.text  # 앱 코드가 값을 남기지 않는지만 본다 — httpx 요청 로그는 아래 실제 호출 시험이 본다
 
 
 def test_lambda_runs_from_fresh_memory_db_each_time(lambda_env, posts):
@@ -108,6 +108,58 @@ def test_lambda_sets_root_log_level_to_info(lambda_env, posts):
         assert root.level == logging.INFO
     finally:
         root.setLevel(before)
+
+
+@pytest.fixture
+def local_webhook():
+    """실제 httpx 호출을 받는 로컬 HTTP 서버(네트워크 밖으로 나가지 않음). 경로에 비밀처럼 보이는 조각을 넣는다."""
+    import http.server
+    import threading
+
+    received: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            received.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            return None
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    secret_path = "/services/T000FAKE/B000FAKE/notARealSecretToken123"
+    try:
+        yield f"http://127.0.0.1:{server.server_port}{secret_path}", secret_path, received
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.fixture(autouse=True)
+def restore_log_levels():
+    """lambda_handler 는 로거 수준을 전역으로 바꾼다 — 시험마다 되돌려 다른 시험에 새지 않게."""
+    names = ["", "httpx", "httpcore"]
+    before = {n: logging.getLogger(n).level for n in names}
+    yield
+    for n, level in before.items():
+        logging.getLogger(n).setLevel(level)
+
+
+def test_webhook_url_is_not_logged_on_real_httpx_call(lambda_env, local_webhook, caplog):
+    """httpx.post 를 바꿔치기하지 않고 실제로 보낸다 — httpx 가 남기는 요청 로그(전체 URL)까지 본다."""
+    url, secret_path, received = local_webhook
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.NOTSET)  # 앞 시험이 바꾼 수준이 남아 있어도 이 시험이 직접 확인하게
+    caplog.set_level(logging.DEBUG)  # 잡는 쪽은 모두 받는다 — 걸러 내는 것은 lambda_handler 의 로거 수준뿐
+    result = lambda_handler({}, None, ssm_client=FakeSSM(value=url))
+    assert received == [secret_path]  # 실제로 한 번 보냈다
+    assert result["notified"] is True
+    assert ALERT_DONE_MARK in caplog.text
+    assert secret_path not in caplog.text and "notARealSecretToken123" not in caplog.text
 
 
 def test_done_mark_is_logged_even_when_nothing_to_send(monkeypatch, caplog):

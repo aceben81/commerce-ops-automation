@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 # 알림 단계를 마치면 남기는 표시. AWS 에서는 이 줄을 세는 로그 지표로 "알림 전송까지 성공"을 본다(T-007 실패 알람).
 ALERT_DONE_MARK = "DAILY_ALERT_DONE"
+# 요청 URL 을 로그에 남기는 HTTP 라이브러리 로거(웹훅 URL 노출 방지, T-007 PR 7 리뷰)
+SECRET_URL_LOGGERS = ("httpx", "httpcore")
 
 
 def run_daily(
@@ -151,6 +153,9 @@ def slack_webhook_from_ssm(name: str, client=None) -> str:
 
 def lambda_handler(event, context, ssm_client=None):  # AWS Lambda 진입점 (EventBridge 스케줄)
     logging.getLogger().setLevel(logging.INFO)  # Lambda 기본은 WARNING — 완료 표시(INFO)가 로그에 남게 한다
+    # httpx · httpcore 는 요청마다 전체 URL 을 INFO 로 남긴다 → Slack 웹훅 URL(비밀값)이 로그에 남지 않게 WARNING 으로 고정
+    for name in SECRET_URL_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
     settings = get_settings()
     param = os.getenv("SLACK_WEBHOOK_PARAM")
     if param:  # 읽지 못하면 예외로 실패시킨다(완료 표시가 없으니 실패 알람이 울린다)
