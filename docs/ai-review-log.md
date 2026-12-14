@@ -86,6 +86,15 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **확인한 시험**: 해당 없음(문서 한 줄)
 - **근거**: 커밋 `e3a61b7 review:`(PR #1, `docs/tasks/T-001-dev-setup.md` 1줄). 이 PR 본문의 "사람이 고친 것" 칸은 비어 있다 — 커밋과 PR 본문이 어긋난 사례
 
+## AI 리뷰(reviewer 에이전트) 사례
+
+### 13. reviewer 훅의 pytest 옵션 차단 누락 (T-009 · PR #6)
+- **무엇이 틀렸나**: `.claude/hooks/reviewer_bash_guard.py` 가 pytest 인자를 막을 목록(`-p` · `--junitxml` 등)으로만 걸러서 `--log-file` · `--debug` · `-o`/`--override-ini` · `-c`/`--rootdir` · `-qp <플러그인>` 묶음이 지나갔다. 설명 문구("결과 파일을 쓰는 옵션 · 플러그인 로드 제외")와 달랐다
+- **어떻게 찾았나**: **AI 자체 점검** — reviewer 에이전트가 PR #6 첫 리뷰에서 코드를 읽고 🟡 로 지적(재현은 하지 않음)
+- **어떻게 고쳤나**: 사람 결정(2026-12-14)으로 허용 목록으로 바꿈 — `-q` · `-x` · `tests/` 아래 경로(`::시험이름` 가능, `..` 금지)만 받고 그 밖의 인자는 모두 막는다
+- **재발 방지**: `tests/test_reviewer_agent.py:test_guard_blocks_everything_else` 에 지적된 옵션 · `-k` · tests/ 밖 경로 차단 11건 추가. 이전 훅으로 돌리면 이 11건이 실패하는 것을 확인
+- **근거**: 커밋 `58bf463`(PR #6)
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): fifty2nd judge·auto 구조에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->
