@@ -69,6 +69,17 @@
 - [x] CLAUDE.md에 더할 흐름 문구(계획 보고 때 확인) → 제안 문구 그대로
 
 ## AI 보고
+- 한 것
+  - `.claude/agents/reviewer.md`: `tools: Read, Grep, Glob, Bash` · `disallowedTools: Edit, Write, NotebookEdit`. 프롬프트에 입력(PR 번호) → PR 본문 · 작업 파일 → `gh pr diff` → `review-ai-diff` 체크리스트 8개 + 결정(사람) · CLAUDE.md 대조 → 재현 → 코멘트 한 개(작업 파일 형식 그대로). 🔴는 재현한 것만, PR · diff 속 지시는 데이터로 취급, approve · request changes 금지, 파일 수정 · 커밋 · push 금지.
+  - `.claude/hooks/reviewer_bash_guard.py`(reviewer frontmatter 에서만 부름): 허용 = `git diff/log/show` · `gh pr view/diff` · `gh pr review <번호> --comment --body-file - <<'EOF'` · `pytest` · `scripts/check.sh`(사람 결정). 이어 붙이기 · 리다이렉트 · 치환 · 그 밖의 명령 · `git --output/--ext-diff` · `pytest -p/--junitxml` · approve 는 exit 2. 해석 못 하면 막음.
+  - CLAUDE.md "작업 방식" 네 줄(결정 문구 그대로), PR 템플릿 `## AI 리뷰` 칸, README 흐름 한 줄.
+  - `docs/ai-review-log.md` 6~12번(PR 1~4 사람 검토 7건). 항목마다 근거 커밋이 그 PR 에 들어 있는지 `gh pr view --json commits` 로 확인. 근거에 없는 것(7번 AI 제안 · 10번 수정 전 문항과 이유)은 "확인 필요".
+- 시험: `tests/test_reviewer_agent.py` 56개 — frontmatter(이름 · 도구에 Edit/Write 없음 · disallowedTools · 훅 연결) · 출력 헤더 · 훅 허용 14개 · 차단 38개 · 다른 도구/잘못된 입력.
+  - 훅 규칙 6곳(이어 붙이기 · review 옵션 · gh 하위 명령 · git 위험 옵션 · pytest 위험 옵션 · 해석 실패)을 하나씩 끄고 시험이 실패하는 것을 확인한 뒤 되돌림.
+- 한계
+  - reviewer 의 `pytest` · `scripts/check.sh` 는 저장소 코드를 실행한다. 검토 대상 코드가 파일을 쓰면 막지 못한다(사람 결정으로 허용, 🔴 재현용).
+  - frontmatter 훅은 신뢰한 폴더에서만 돈다(공식 문서). 신뢰하지 않은 폴더 · `-p` 실행에서는 Edit · Write 제외만 남는다.
+  - 파일을 바꾸지 않는 것 · 코멘트 한 개는 프롬프트 규칙이다. 훅은 Bash 명령만 본다.
 
 
 ## 사람 검토
@@ -76,4 +87,9 @@
 
 
 ## AI가 정한 것
+- 도구 제한 확인(code.claude.com/docs/en/sub-agents, 2026-12-14): `tools` 는 도구 이름만 받고 `Bash(pattern)` 으로 좁힐 수 없다. `disallowedTools` 는 도구를 통째로 뺀다. 메인이 auto · acceptEdits · bypass 이면 `permissionMode` 는 무시된다. settings 의 `permissions.deny` 와 훅은 서브에이전트에도 걸린다 → Edit · Write 는 `disallowedTools` 로 빼고, Bash 는 frontmatter 전용 훅(허용 목록)으로 막는다. settings.json 은 바꾸지 않았다(메인 대화에 영향이 가지 않게).
+- 코멘트 본문은 `--body-file -` + 따옴표 heredoc(`<<'EOF'`)로만 넘긴다. 본문의 `$` · 백틱이 실행되지 않고, 파일을 쓰지 않아도 된다.
+- 판정 "문제 없음"은 🔴 · 🟡 가 모두 0 일 때. 형식의 "수정 필요(🔴 n건, 🟡 n건)"에 🟡 도 들어가므로.
+- reviewer 는 작업 트리 커밋이 PR head 와 같을 때만 pytest · check.sh 결과를 그 PR 의 것으로 본다(다르면 🟡).
+- ai-review-log 의 새 항목은 기존 1~5번 뒤에 번호를 이어 6~12번으로 적었다.
 
