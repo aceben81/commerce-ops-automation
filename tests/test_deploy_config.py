@@ -48,13 +48,26 @@ def _resources(doc: dict, type_: str) -> dict:
     return {k: v for k, v in doc["Resources"].items() if v["Type"] == type_}
 
 
+def _role_statements(role: dict) -> list[dict]:
+    return [st for pol in role["Properties"].get("Policies", []) for st in pol["PolicyDocument"]["Statement"]]
+
+
 def _iam_statements(doc: dict) -> list[dict]:
+    """역할 인라인 정책 + 관리형 정책(권한 경계 포함)의 모든 문장."""
     out = []
     for res in doc["Resources"].values():
         if res["Type"] == "AWS::IAM::Role":
-            for pol in res["Properties"].get("Policies", []):
-                out.extend(pol["PolicyDocument"]["Statement"])
+            out.extend(_role_statements(res))
+        elif res["Type"] == "AWS::IAM::ManagedPolicy":
+            out.extend(res["Properties"]["PolicyDocument"]["Statement"])
     return out
+
+
+def _actions(statement: dict) -> list[str]:
+    return [statement["Action"]] if isinstance(statement["Action"], str) else list(statement["Action"])
+
+
+BOUNDARY_ARN = {"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/commerce-ops/commerce-ops-app-role-boundary"}
 
 
 @pytest.fixture(scope="module")
@@ -135,14 +148,72 @@ def test_alarm_email_is_only_a_deploy_time_parameter(template):
 
 def test_execution_role_only_writes_own_logs_and_reads_one_parameter(template, function):
     assert function["Role"] == {"Fn::GetAtt": ["DailyJobRole", "Arn"]}  # SAM 기본 역할(Resource "*") 대신
-    statements = _iam_statements(template)
-    actions = sorted(a for s in statements for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"]))
-    assert actions == ["logs:CreateLogStream", "logs:PutLogEvents", "ssm:GetParameter"]
-    for s in statements:
+    statements = _role_statements(template["Resources"]["DailyJobRole"])
+    assert sorted(a for s in statements for a in _actions(s)) == ["logs:CreateLogStream", "logs:PutLogEvents", "ssm:GetParameter"]
+    for s in _iam_statements(template):
         assert s["Resource"] != "*"
     (log_group,) = _resources(template, "AWS::Logs::LogGroup").values()
     assert log_group["Properties"]["LogGroupName"] == "/aws/lambda/" + function["FunctionName"]
     assert log_group["Properties"]["RetentionInDays"] <= 30
+
+
+def test_scheduler_uses_own_role_that_only_invokes_the_function(template, function):
+    (event,) = function["Events"].values()
+    assert event["Properties"]["RoleArn"] == {"Fn::GetAtt": ["SchedulerRole", "Arn"]}  # SAM 기본 역할 대신(경로 · 경계)
+    role = template["Resources"]["SchedulerRole"]["Properties"]
+    (trust,) = role["AssumeRolePolicyDocument"]["Statement"]
+    assert trust["Principal"] == {"Service": "scheduler.amazonaws.com"}
+    assert trust["Condition"]["StringEquals"]["aws:SourceAccount"] == {"Ref": "AWS::AccountId"}
+    (st,) = _role_statements(template["Resources"]["SchedulerRole"])
+    assert _actions(st) == ["lambda:InvokeFunction"]
+    assert st["Resource"]["Fn::Sub"].endswith(":function:" + function["FunctionName"])
+
+
+def test_every_app_role_has_path_and_permissions_boundary(template):
+    roles = _resources(template, "AWS::IAM::Role")
+    assert set(roles) == {"DailyJobRole", "SchedulerRole"}
+    for role in roles.values():
+        assert role["Properties"]["Path"] == "/commerce-ops/"
+        assert role["Properties"]["PermissionsBoundary"] == BOUNDARY_ARN
+
+
+def test_boundary_covers_app_roles_and_nothing_more(template):
+    """경계는 앱 역할이 실제로 쓰는 동작만 허용한다 — 역할 정책을 넓혀도 경계 밖은 막힌다."""
+    boundary = _cfn(BOOTSTRAP)["Resources"]["AppRoleBoundary"]["Properties"]
+    assert boundary["ManagedPolicyName"] == "commerce-ops-app-role-boundary" and boundary["Path"] == "/commerce-ops/"
+    allowed = {a for s in boundary["PolicyDocument"]["Statement"] for a in _actions(s)}
+    assert allowed == {"logs:CreateLogStream", "logs:PutLogEvents", "ssm:GetParameter", "lambda:InvokeFunction"}
+    used = {a for s in _iam_statements(template) for a in _actions(s)}
+    assert used <= allowed
+
+
+def test_cfn_exec_role_can_only_create_roles_with_boundary():
+    doc = _cfn(BOOTSTRAP)
+    statements = _role_statements(doc["Resources"]["CfnExecRole"])
+    iam = [s for s in statements if any(a.startswith("iam:") for a in _actions(s))]
+    iam_actions = {a for s in iam for a in _actions(s)}
+    # 관리형 정책 붙이기 · 경계 바꾸기/떼기는 없다(경계를 우회하는 길)
+    assert not iam_actions & {
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:PutRolePermissionsBoundary",
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:CreatePolicy",
+        "iam:CreatePolicyVersion",
+    }
+    # 역할을 지울 때 CloudFormation 이 쓰는 조회 권한
+    assert {"iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:DeleteRole"} <= iam_actions
+    for s in iam:
+        assert s["Resource"] == {"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/commerce-ops/*"}
+        if {"iam:CreateRole", "iam:PutRolePolicy"} & set(_actions(s)):
+            assert s["Condition"]["StringEquals"]["iam:PermissionsBoundary"] == {"Ref": "AppRoleBoundary"}
+        if "iam:PassRole" in _actions(s):
+            assert set(s["Condition"]["StringEquals"]["iam:PassedToService"]) == {
+                "lambda.amazonaws.com",
+                "scheduler.amazonaws.com",
+            }
+    granting = [s for s in iam if {"iam:CreateRole", "iam:PutRolePolicy"} & set(_actions(s))]
+    assert granting and all("Condition" in s for s in granting)
 
 
 # ---------- IAM 공통: 와일드카드 동작 없음 ----------

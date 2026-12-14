@@ -26,10 +26,14 @@ Resources:
       LogGroupName: /aws/lambda/commerce-ops-daily-job
       RetentionInDays: 14
 
+  # 이 스택의 역할은 모두 경로 /commerce-ops/ 와 권한 경계(준비 스택의 commerce-ops-app-role-boundary)를 단다.
+  # CloudFormation 실행 역할은 이 경계를 단 역할만 만들 수 있어, 템플릿을 바꿔도 경계 밖 권한(관리자 등)을 얻지 못한다.
   DailyJobRole:
     Type: AWS::IAM::Role
     Properties:
       Description: Daily alert Lambda role - write own logs, read the Slack webhook parameter  # IAM 설명은 Latin-1 만 허용
+      Path: /commerce-ops/
+      PermissionsBoundary: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/commerce-ops/commerce-ops-app-role-boundary"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -55,6 +59,33 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SlackWebhookParamName}"
+
+  # 스케줄러가 Lambda 를 부를 때 쓰는 역할. SAM 이 만드는 기본 역할은 경로 · 경계를 못 달아 직접 둔다.
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: EventBridge Scheduler role - invoke the daily alert Lambda only  # IAM 설명은 Latin-1 만 허용
+      Path: /commerce-ops/
+      PermissionsBoundary: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/commerce-ops/commerce-ops-app-role-boundary"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-daily-job
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                # 함수 ARN 을 GetAtt 로 받으면 함수 ↔ 역할이 서로 기다리게 되어(순환) 이름으로 쓴다
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:commerce-ops-daily-job"
 
   DailyJobFunction:
     Type: AWS::Serverless::Function
@@ -91,6 +122,7 @@ Resources:
             Description: 매일 09:00 KST 알림 작업
             ScheduleExpression: cron(0 9 * * ? *)
             ScheduleExpressionTimezone: Asia/Seoul
+            RoleArn: !GetAtt SchedulerRole.Arn
             RetryPolicy:
               MaximumRetryAttempts: 0
 

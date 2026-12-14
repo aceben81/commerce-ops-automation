@@ -18,8 +18,8 @@
 
 | 파일 | 내용 |
 |---|---|
-| `deploy/aws/template.yaml` | 앱 스택(SAM): Lambda · 스케줄 · 로그 그룹(14일) · 지표 필터 · 알람 · SNS · 실행 역할 |
-| `deploy/aws/github-oidc.yaml` | 준비 스택(한 번): GitHub OIDC 공급자 · 배포 역할 · CloudFormation 실행 역할 · 배포 파일 버킷(30일 뒤 삭제) |
+| `deploy/aws/template.yaml` | 앱 스택(SAM): Lambda · 스케줄 · 로그 그룹(14일) · 지표 필터 · 알람 · SNS · 실행 역할 · 스케줄러 역할(둘 다 경로 `/commerce-ops/` + 권한 경계) |
+| `deploy/aws/github-oidc.yaml` | 준비 스택(한 번): GitHub OIDC 공급자 · 배포 역할 · CloudFormation 실행 역할 · 앱 역할 권한 경계 · 배포 파일 버킷(30일 뒤 삭제) |
 | `deploy/aws/stage.sh` · `requirements.txt` | Lambda 패키지 원본을 `.aws-build/src` 에 모은다(`app/` · `sample_data/` 만) |
 | `.github/workflows/deploy-aws.yml` | 수동 배포 워크플로 |
 | `railway.json` | Railway 빌드(Dockerfile) · 시작 명령 · 상태 확인(`/health`) |

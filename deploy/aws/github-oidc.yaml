@@ -49,7 +49,34 @@ Resources:
             Status: Enabled
             ExpirationInDays: 30
 
-  # CloudFormation 이 앱 스택의 리소스를 만들 때 쓰는 역할. 이름이 commerce-ops-* 인 리소스만 다룬다.
+  # 앱 스택이 만드는 역할(Lambda 실행 · 스케줄러)에 다는 권한 경계. 역할이 무엇을 받든 이 안의 권한만 쓸 수 있다.
+  AppRoleBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: commerce-ops-app-role-boundary
+      Path: /commerce-ops/
+      Description: Permissions boundary for roles created by the commerce-ops-daily stack  # Latin-1 만
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OwnLogs
+            Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/commerce-ops-daily-job:*"
+          - Sid: ReadOwnParameters
+            Effect: Allow
+            Action: ssm:GetParameter
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/commerce-ops/*"
+          - Sid: InvokeDailyJob
+            Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource:
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:commerce-ops-daily-job"
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:commerce-ops-daily-job:*"
+
+  # CloudFormation 이 앱 스택의 리소스를 만들 때 쓰는 역할. 이름이 commerce-ops-* 인 리소스만 다룬다(역할은 경계를 단 것만).
   CfnExecRole:
     Type: AWS::IAM::Role
     Properties:
@@ -83,22 +110,39 @@ Resources:
                   - lambda:UpdateFunctionEventInvokeConfig
                   - lambda:DeleteFunctionEventInvokeConfig
                 Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:commerce-ops-daily-job*"
-              - Sid: RolesOfAppStack
+              # 역할 만들기 · 인라인 정책 넣기는 권한 경계(AppRoleBoundary)를 단 /commerce-ops/ 역할에만.
+              # 관리형 정책 붙이기(Attach) · 경계 바꾸기/떼기 권한은 주지 않는다 → 템플릿을 바꿔도 경계 밖 권한을 못 얻는다.
+              - Sid: CreateAppRolesWithBoundary
                 Effect: Allow
                 Action:
                   - iam:CreateRole
-                  - iam:DeleteRole
-                  - iam:GetRole
-                  - iam:UpdateAssumeRolePolicy
                   - iam:PutRolePolicy
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/commerce-ops/*"
+                Condition:
+                  StringEquals:
+                    iam:PermissionsBoundary: !Ref AppRoleBoundary
+              - Sid: ManageAppRoles
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:DeleteRole
                   - iam:GetRolePolicy
                   - iam:DeleteRolePolicy
-                  - iam:AttachRolePolicy
-                  - iam:DetachRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:UpdateAssumeRolePolicy
                   - iam:TagRole
                   - iam:UntagRole
-                  - iam:PassRole
-                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${AppStackName}-*"
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/commerce-ops/*"
+              - Sid: PassAppRoles
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/commerce-ops/*"
+                Condition:
+                  StringEquals:
+                    iam:PassedToService:
+                      - lambda.amazonaws.com
+                      - scheduler.amazonaws.com
               - Sid: Schedule
                 Effect: Allow
                 Action:
@@ -230,6 +274,9 @@ Outputs:
   CfnExecRoleArn:
     Description: GitHub 저장소 변수 AWS_CFN_EXEC_ROLE_ARN 에 넣는다
     Value: !GetAtt CfnExecRole.Arn
+  AppRoleBoundaryArn:
+    Description: 앱 스택 역할의 권한 경계(template.yaml 이 이 이름 · 경로를 쓴다)
+    Value: !Ref AppRoleBoundary
   ArtifactBucketName:
     Description: GitHub 저장소 변수 AWS_ARTIFACT_BUCKET 에 넣는다
     Value: !Ref ArtifactBucket
