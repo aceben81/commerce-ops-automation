@@ -11,6 +11,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     services:
       # CI 안에서만 뜨고 사라지는 테스트용 DB. 아래 비밀번호는 실제 환경에서 쓰지 않는 고정값이다.
       mysql:
@@ -28,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install ".[dev]"
       - name: Lint
@@ -44,3 +48,26 @@ jobs:
           alembic check
           python -m app.jobs
           alembic downgrade base
+
+  secrets:
+    # 공식 릴리스 바이너리를 버전 고정으로 받아 SHA256 확인 뒤 전체 이력을 검사한다.
+    # 이유: 외부 액션·라이선스 조건에 기대지 않고 로컬 scripts/check.sh 와 같은 명령을 쓰기 위해.
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "${base}/${tarball}"
+          curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${tarball}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "${tarball}" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+      - name: Scan full git history
+        run: gitleaks git --no-banner --redact -v .
