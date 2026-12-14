@@ -137,3 +137,7 @@ CI(GitHub Actions)는 lint, SQLite 테스트, MySQL 8.4 서비스에서 마이�
 - [CLAUDE.md](CLAUDE.md): 비밀정보·실제 데이터 금지, DB 변경 전 백업, 테스트 범위, 커밋 규칙
 - [.claude/skills/](.claude/skills/): 새 판매채널 어댑터 추가, 주문 데이터 검증
 - [docs/ai-review-log.md](docs/ai-review-log.md): AI가 만든 코드에서 찾아 고친 문제 기록
+- [.claude/settings.json](.claude/settings.json): 훅(비밀 파일 출력 막기 · 파일을 바꾼 세션은 `검증:` 줄 없이 끝내지 못함)과 허용·금지 명령
+- [scripts/check.sh](scripts/check.sh): ruff · pytest · gitleaks 를 한 번에 돌리고 마지막 줄 `CHECK_PASS` / `CHECK_FAIL <단계>` (처음 준비는 [scripts/setup-dev.sh](scripts/setup-dev.sh))
+- [.github/pull_request_template.md](.github/pull_request_template.md): AI가 만든 범위 · 사람이 확인한 것 · 사람이 고친 것 · check 마지막 줄
+- [docs/tasks/](docs/tasks/): 작업 지시 파일(T-NNN) — 지시는 앱, 구현은 Claude Code, 검토 · 병합은 사람
