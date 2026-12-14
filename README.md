@@ -185,3 +185,4 @@ python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROP
 - [scripts/check.sh](scripts/check.sh): ruff · pytest · gitleaks 를 한 번에 돌리고 마지막 줄 `CHECK_PASS` / `CHECK_FAIL <단계>` (처음 준비는 [scripts/setup-dev.sh](scripts/setup-dev.sh))
 - [.github/pull_request_template.md](.github/pull_request_template.md): AI가 만든 범위 · 사람이 확인한 것 · 사람이 고친 것 · check 마지막 줄
 - [docs/tasks/](docs/tasks/): 작업 지시 파일(T-NNN) — 지시는 앱, 구현은 Claude Code, 검토 · 병합은 사람
+- PR 흐름: Draft PR → [reviewer 에이전트](.claude/agents/reviewer.md)(읽기 전용, [전용 훅](.claude/hooks/reviewer_bash_guard.py)으로 Bash 허용 목록만)가 리뷰 코멘트 → 고칠 것 반영 → Ready → 사람이 확인 · 병합
