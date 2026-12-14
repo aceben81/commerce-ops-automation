@@ -1,7 +1,7 @@
 # T-001 AI 개발 셋팅 — 훅 · 기계 검사 · 비밀값 검사 · PR 검토 흐름
 
 - 받는 곳: Claude Code
-- 상태: 대기
+- 상태: 검토
 - 가지: feature/T-001-dev-setup → PR(사람이 리뷰한 뒤 병합)
 - 만든 곳: Claude 앱(기획) · 2026-12-14 — 계획 docs/plan.md "순서" 1번
 - 관련: 다음 T-002(LLM 공급자 인터페이스 + 가짜 응답기)
@@ -39,6 +39,9 @@
 - plan.md · T-001 은 main에 직접 넣지 않고 feature/T-001-dev-setup 의 첫 커밋으로 넣는다.
 - CI gitleaks 는 바이너리 직접 실행(버전 고정 + SHA256 체크섬 확인). gitleaks-action 은 쓰지 않는다.
 - Stop 훅의 `검증:` 요구는 그 세션에서 파일을 바꾼 경우에만 적용한다. 질문·답변만 한 세션은 막지 않는다.
+- CI는 Python 3.12와 3.13 두 버전으로 돌린다(matrix). setup-dev.sh 탐색 순서(3.13 → 3.12 → python3)는 그대로.
+- Stop 훅의 파일 쓰기 Bash 판정에서 `2>` 와 `/dev/null` 로 가는 리다이렉트는 제외한다. 이 경우를 시험에 하나 추가한다.
+- pre-push 는 gitleaks 가 없으면 경고만 하고 통과한다.
 
 ## 지시 변경
 - 0번 새로: feature/T-001-dev-setup 가지를 만들고, 첫 커밋 `docs: 진행 계획과 T-001 작업 파일` 에 docs/plan.md · docs/tasks/T-001-dev-setup.md 만 넣는다.
@@ -47,6 +50,15 @@
   - 시험 추가: ① 파일 변경 + 검증 없음 → 막음 ② 파일 변경 + 검증 있음 → 통과 ③ 파일 변경 없음 → 통과 ④ 두 번째 Stop → 통과
 
 ## AI 보고
+- 0: `feature/T-001-dev-setup` 첫 커밋 `docs: 진행 계획과 T-001 작업 파일`(두 문서만). 이후 계획 보고 → 사람 승인(결정 3줄 추가) → 구현
+- 1·2·5: `scripts/check.sh`(ruff · format · pytest · gitleaks 기록 + 작업 폴더 → `CHECK_PASS`/`CHECK_FAIL <단계>`), `.githooks/pre-push`(push 범위만 검사, 없으면 경고 후 통과), `scripts/setup-dev.sh`(→ `SETUP_OK`)
+  - pre-push 확인: 새 가지 범위 1커밋 검사 통과 · 스크래치 저장소의 가짜 토큰 커밋은 rc=1로 막음 · gitleaks 없는 PATH에서는 경고 후 rc=0
+- 3: CI `secrets` job(gitleaks 8.30.1 linux_x64 + 같은 릴리스 checksums SHA256 확인 → `gitleaks git` 전체 이력) · `test` job은 Python 3.12/3.13 matrix. 체크섬 확인 명령은 로컬에서 같은 파일로 OK 확인(CI 실행은 push 뒤 확인 필요)
+- 4: `.claude/settings.json` + `.claude/hooks/guard_secrets.py`(PreToolUse) · `require_verification.py`(Stop) · `tests/test_claude_hooks.py` 51개(Stop ①~④ + `2>`·/dev/null 제외 시험 포함). 시스템 python3(3.11)에서도 훅 동작 확인
+- 6~10: PR 템플릿 · `docs/tasks/_TEMPLATE.md` · `docs/tasks/README.md` · `review-ai-diff` 스킬 · CLAUDE.md(지시 문장 그대로) · README 4줄
+- 11(보고만): gitleaks 전체 이력 0건(커밋 16개, 모든 ref) · 샘플(sample_data/ · make_sample_data.py) 밖 실제처럼 보이는 전화 0건 · 이메일 0건(noreply@anthropic.com · example 도메인 제외) · 주소 0건
+- 남은 것: push · PR · CI 초록 확인(사람 확인 뒤)
+- 검증: scripts/setup-dev.sh → SETUP_OK · scripts/check.sh → CHECK_PASS
 
 
 ## 사람 검토
@@ -54,4 +66,17 @@
 
 
 ## AI가 정한 것
+- gitleaks-action 라이선스(공식 README 확인): v2.0.0부터 MIT가 아닌 자체 라이선스, 조직 저장소는 `GITLEAKS_LICENSE` 키 필요 · 개인 계정 저장소는 불필요 → 결정대로 쓰지 않음.
+- gitleaks 버전 8.30.1 고정: 로컬 설치 버전과 같게 해 check.sh 와 CI 결과를 맞추기 위해.
+- CI gitleaks 는 별도 job(`secrets`): Python matrix 마다 같은 이력 검사를 두 번 돌리지 않기 위해.
+- check.sh 작업 폴더 검사 = git 이 무시하지 않는 파일만 임시 폴더로 복사해 `gitleaks dir`: 로컬 .env · .venv 를 검사하면 실제 값이 있는 개발자는 매번 실패하기 때문.
+- guard 훅의 Bash 판정은 명령을 `; && || |` 조각으로 나눠, 비밀 파일 이름이 든 조각은 해시 명령과 `git commit · status · check-ignore` 만 허용: 커밋 메시지에 이름만 나오는 경우까지 막지 않기 위해. 명령 치환 안의 비밀 파일 이름은 따옴표 안이라도 막음.
+- guard 훅 한계: heredoc 본문에 .env 이름이 나오면 막힘(커밋 메시지는 `-m` 사용) · 리다이렉트 읽기(`< .env`)는 해시 명령이라도 막음 — 안전한 쪽으로 둠.
+- Stop 훅의 "파일 쓰기 Bash" = 리다이렉트(`>` `>>`, 단 `2>` · `>&N` · /dev/null 제외) 또는 tee · touch · mkdir · rm · mv · cp · sed -i · git commit/checkout 등 작업 폴더를 바꾸는 명령. 따옴표 안의 `>` 는 무시.
+- Stop 훅의 `검증:` 줄은 `검증: <명령> → <마지막 줄>`(→ 또는 ->), 목록 기호·굵게 허용. 마지막 응답은 `last_assistant_message` 가 있으면 그것, 없으면 transcript 의 마지막 assistant 글.
+- 훅은 settings.json 에서 시스템 `python3` 로 실행: venv 가 없어도 동작해야 하므로. 표준 라이브러리만 써서 3.11에서도 확인.
+- permissions 에 `.venv/bin/` 경로 변형과 `git push -f` · `--force-with-lease` 도 넣음: 같은 명령의 다른 표기로 우회되지 않게.
+- setup-dev.sh 의 .env 틀은 키·주석만 남기고 모든 값을 비움(DEMO_NOW 포함): 지시 "값 비움"을 그대로 따름. 앱은 빈 값이면 기본값을 쓰고 docker-compose 도 `${VAR:-기본}` 이라 영향 없음을 확인.
+- `.gitignore` 에 `build/` 추가: setup-dev.sh 의 `pip install ".[dev]"` 가 매번 만드는 산출물이라.
+- 상태를 "대기" → "검토"로 바꿈: 구현이 끝나 사람 리뷰를 기다리므로.
 
