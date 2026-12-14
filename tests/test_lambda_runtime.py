@@ -7,7 +7,8 @@ import logging
 import pytest
 
 import app.notify.slack as slack_module
-from app.jobs import ALERT_DONE_MARK, lambda_handler, slack_webhook_from_ssm
+from app.jobs import ALERT_DONE_MARK, DailyJobError, lambda_handler, slack_webhook_from_ssm
+from app.log_redact import MASK, SecretRedactingFilter, install_secret_redaction, redact_secrets
 
 FAKE_PARAM = "/commerce-ops/test/slack-webhook-url"
 FAKE_URL = "https://example.invalid/fake-webhook"  # 시험용 가짜 주소(실제 웹훅 아님)
@@ -94,7 +95,7 @@ def test_lambda_fails_without_done_mark_when_slack_fails(lambda_env, monkeypatch
         raise slack_module.httpx.ConnectError("down")
 
     monkeypatch.setattr(slack_module.httpx, "post", broken_post)
-    with caplog.at_level(logging.INFO, logger="app.jobs"), pytest.raises(slack_module.SlackSendError):
+    with caplog.at_level(logging.INFO, logger="app.jobs"), pytest.raises(DailyJobError, match=r"\(SlackSendError\)"):
         lambda_handler({}, None, ssm_client=FakeSSM())
     assert ALERT_DONE_MARK not in caplog.text
 
@@ -160,6 +161,10 @@ def restore_log_levels():
     yield
     for n, level in before.items():
         logging.getLogger(n).setLevel(level)
+    root = logging.getLogger()  # lambda_handler 가 단 가리기 필터도 떼어 다른 시험에 새지 않게
+    for target in (root, *root.handlers):
+        for f in [f for f in target.filters if isinstance(f, SecretRedactingFilter)]:
+            target.removeFilter(f)
 
 
 def test_webhook_url_is_not_logged_on_real_httpx_call(lambda_env, local_webhook, caplog):
@@ -199,6 +204,79 @@ def test_lambda_with_rejected_webhook_fails_without_url_anywhere(lambda_env, rej
     assert ALERT_DONE_MARK not in caplog.text  # 실패 알람이 울린다
     shown = "".join(traceback.format_exception(exc_info.value))
     assert SECRET_TOKEN not in shown and SECRET_TOKEN not in caplog.text
+
+
+# ---------- 공통 대책: 루트 로거 가리기 필터 ----------
+
+REAL_LOOKING = "https://hooks.slack.com/services/T0FAKE00/B0FAKE00/" + SECRET_TOKEN
+
+
+@pytest.fixture
+def root_stream():
+    """Lambda 런타임처럼 루트 로거에 달린 핸들러 — 실제로 나가는 글자를 본다."""
+    import io
+
+    buf = io.StringIO()
+    handler = logging.StreamHandler(buf)
+    handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        yield buf
+    finally:
+        root.removeHandler(handler)
+
+
+def test_redact_secrets_masks_slack_and_test_webhook_paths():
+    assert redact_secrets(f"url={REAL_LOOKING} end") == f"url=https://hooks.slack.com{MASK} end"
+    assert redact_secrets("for url 'http://127.0.0.1:1/services/A/B/C'") == f"for url 'http://127.0.0.1:1{MASK}'"
+    assert redact_secrets("/orders/unshipped 정상 경로") == "/orders/unshipped 정상 경로"
+    once = redact_secrets(REAL_LOOKING)
+    assert redact_secrets(once) == once  # 핸들러마다 필터를 거쳐도 같은 결과(멱등)
+
+
+def test_filter_masks_message_args_traceback_and_stack(root_stream, restore_log_levels):
+    install_secret_redaction()
+    log = logging.getLogger("app.some.child")  # 자식 로거에서 올라온 레코드에도 적용돼야 한다
+    log.setLevel(logging.INFO)
+    log.info("보낼 곳 %s", REAL_LOOKING)
+    try:
+        raise ValueError(f"Client error '404 Not Found' for url '{REAL_LOOKING}'")
+    except ValueError:
+        log.exception("실패")
+    log.warning("스택 %s", "x", stack_info=True)
+    out = root_stream.getvalue()
+    assert SECRET_TOKEN not in out
+    assert out.count(MASK) == 2  # 메시지 인자 · traceback 마지막 줄(예외 메시지). 소스 줄은 변수 이름만 보인다
+    assert f"{MASK}]" not in out  # 두 번 가려 괄호가 겹치지 않는다
+    assert "Traceback (most recent call last)" in out and "ValueError" in out  # traceback 자체는 남는다
+
+
+def test_install_is_idempotent(root_stream):
+    install_secret_redaction()
+    install_secret_redaction()
+    root = logging.getLogger()
+    for target in (root, *root.handlers):
+        assert sum(isinstance(f, SecretRedactingFilter) for f in target.filters) == 1
+
+
+def test_unexpected_exception_with_url_is_masked_in_logs_and_not_in_raised_error(lambda_env, monkeypatch, root_stream):
+    """앞으로 생길 수 있는 다른 경로(원래 메시지에 URL 을 담은 예외)도 로그 · Lambda 오류 둘 다에서 막히는지."""
+    import traceback
+
+    def leaky_send(self, text):
+        raise RuntimeError(f"예상 밖 실패: {self.webhook_url}")
+
+    monkeypatch.setattr(slack_module.SlackNotifier, "send", leaky_send)
+    with pytest.raises(DailyJobError) as exc_info:
+        lambda_handler({}, None, ssm_client=FakeSSM(value=REAL_LOOKING))
+    shown = "".join(traceback.format_exception(exc_info.value))  # Lambda 런타임이 남기는 오류 · stackTrace
+    assert SECRET_TOKEN not in shown and "hooks.slack.com" not in shown
+    assert str(exc_info.value).startswith("매일 알림 작업 실패(RuntimeError)")
+    out = root_stream.getvalue()
+    assert "매일 알림 작업 실패(RuntimeError)" in out and "Traceback" in out  # 원인 추적은 로그로 남는다
+    assert SECRET_TOKEN not in out and MASK in out
+    assert ALERT_DONE_MARK not in out
 
 
 def test_done_mark_is_logged_even_when_nothing_to_send(monkeypatch, caplog):
