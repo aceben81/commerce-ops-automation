@@ -57,7 +57,7 @@
 - 4: `.claude/settings.json` + `.claude/hooks/guard_secrets.py`(PreToolUse) · `require_verification.py`(Stop) · `tests/test_claude_hooks.py` 51개(Stop ①~④ + `2>`·/dev/null 제외 시험 포함). 시스템 python3(3.11)에서도 훅 동작 확인
 - 6~10: PR 템플릿 · `docs/tasks/_TEMPLATE.md` · `docs/tasks/README.md` · `review-ai-diff` 스킬 · CLAUDE.md(지시 문장 그대로) · README 4줄
 - 11(보고만): gitleaks 전체 이력 0건(커밋 16개, 모든 ref) · 샘플(sample_data/ · make_sample_data.py) 밖 실제처럼 보이는 전화 0건 · 이메일 0건(noreply@anthropic.com · example 도메인 제외) · 주소 0건
-- 남은 것: push · PR · CI 초록 확인(사람 확인 뒤)
+- 남은 것: 없음 (push·PR·CI 초록 확인 완료, 사람 검토 후 병합)
 - 검증: scripts/setup-dev.sh → SETUP_OK · scripts/check.sh → CHECK_PASS
 
 
