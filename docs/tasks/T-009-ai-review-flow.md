@@ -18,6 +18,10 @@
 - ai-review-log 의 "AI 제안 0.9"(T-004)와 "서버 측 fallback 권장"(T-002) 두 건은 사람이 2026-12-14 Code 창 계획 보고에서 직접 확인했다 → 근거를 "사람 확인"으로 적는다.
 - Draft PR → reviewer 리뷰까지 돌린 뒤, Ready로 바꾸기 전에 다시 확인받는다.
 
+## 결정(사람, 2026-12-14 — PR #6 AI 리뷰 뒤)
+- eval 문항 수정(T-004 · PR #4)의 이유: q04 에 `2026000031`, q08 에 `SOFA-3S` 기대 글자 추가는 작은 숫자 하나로 우연히 맞는 것을 막으려고. q24~27 읽기 도구 허용은 확인하려고 도구를 부르는 것이 바른 행동이라서. q25 전화번호 형식 금지는 개인정보가 가려졌는지 확인하려고 → ai-review-log 10번 "이유"에 적는다.
+- reviewer 훅의 pytest 인자는 허용 목록 방식(`-q` · `-x` · `tests/` 아래 경로 · 경로::시험이름만, 그 밖은 모두 막음)으로 한다. 막을 목록 방식은 빠뜨리기 쉬워서(PR #6 첫 AI 리뷰 🟡).
+
 ## 먼저 찾은 것(앱, main 18938d6 기준)
 - 있음: `.claude/skills/review-ai-diff/SKILL.md`(체크리스트 8개 · 🔴재현됨/🟡의심/🟢확인함), `.github/pull_request_template.md`(무엇을 · AI가 만든 범위 · 사람이 확인한 것 · 사람이 고친 것 · check 마지막 줄), `.claude/settings.json` · `.claude/hooks/`, CLAUDE.md "작업 방식" 절, `docs/ai-review-log.md` 5건(모두 AI 자체 점검 · 테스트).
 - 없음: `.claude/agents/`, Draft PR · 리뷰 단계 규칙, PR 1~4의 사람 결정 기록(작업 파일의 결정(사람) · AI가 정한 것에는 흩어져 있음).
