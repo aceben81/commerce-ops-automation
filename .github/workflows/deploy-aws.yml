@@ -1,0 +1,59 @@
+name: Deploy AWS (manual)
+
+# 매일 알림 작업(Lambda + EventBridge Scheduler)을 배포한다. 수동 실행만 — main push 때 자동 배포하지 않는다(T-007 지시 5).
+# AWS 자격 증명은 OIDC 역할(deploy/aws/github-oidc.yaml)로만 받는다. 장기 액세스 키를 쓰지 않는다.
+# 필요한 저장소 설정(값은 저장소에 적지 않는다):
+#   변수 AWS_DEPLOY_ROLE_ARN · AWS_CFN_EXEC_ROLE_ARN · AWS_ARTIFACT_BUCKET (준비 스택 Outputs)
+#   비밀 ALARM_EMAIL (실패 알람 받을 메일)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 배포 역할은 main 가지 토큰만 믿는다. 다른 가지에서 실행하면 여기서 멈춘다.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ap-northeast-2
+      STACK_NAME: commerce-ops-daily
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Stage Lambda package
+        run: deploy/aws/stage.sh
+      - name: Validate
+        run: sam validate --lint -t deploy/aws/template.yaml
+      - name: Build
+        run: sam build -t deploy/aws/template.yaml
+      - name: Deploy
+        env:
+          ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}
+        run: |
+          sam deploy \
+            --stack-name "$STACK_NAME" \
+            --region "$AWS_REGION" \
+            --s3-bucket "${{ vars.AWS_ARTIFACT_BUCKET }}" \
+            --s3-prefix "$STACK_NAME" \
+            --role-arn "${{ vars.AWS_CFN_EXEC_ROLE_ARN }}" \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "AlarmEmail=$ALARM_EMAIL"

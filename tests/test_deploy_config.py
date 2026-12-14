@@ -1,0 +1,255 @@
+"""T-007 배포 설정 검사: SAM 템플릿 · OIDC 준비 템플릿 · 배포 워크플로 · railway.json.
+실제 AWS · Railway 없이 파일 내용만 본다(배포는 사람이 한다)."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.jobs import ALERT_DONE_MARK
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = ROOT / "deploy/aws/template.yaml"
+BOOTSTRAP = ROOT / "deploy/aws/github-oidc.yaml"
+WORKFLOW = ROOT / ".github/workflows/deploy-aws.yml"
+RAILWAY = ROOT / "railway.json"
+LAMBDA_REQUIREMENTS = ROOT / "deploy/aws/requirements.txt"
+
+
+class CfnLoader(yaml.SafeLoader):
+    """CloudFormation 짧은 태그(!Ref · !Sub · !GetAtt …)를 {"Ref": …} 모양으로 읽는다."""
+
+
+def _cfn_tag(loader, tag_suffix, node):
+    name = "Ref" if tag_suffix == "Ref" else f"Fn::{tag_suffix}"
+    if isinstance(node, yaml.ScalarNode):
+        value = loader.construct_scalar(node)
+        if tag_suffix == "GetAtt":
+            value = value.split(".", 1)
+    elif isinstance(node, yaml.SequenceNode):
+        value = loader.construct_sequence(node, deep=True)
+    else:
+        value = loader.construct_mapping(node, deep=True)
+    return {name: value}
+
+
+CfnLoader.add_multi_constructor("!", _cfn_tag)
+
+
+def _cfn(path: Path) -> dict:
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=CfnLoader)
+
+
+def _resources(doc: dict, type_: str) -> dict:
+    return {k: v for k, v in doc["Resources"].items() if v["Type"] == type_}
+
+
+def _iam_statements(doc: dict) -> list[dict]:
+    out = []
+    for res in doc["Resources"].values():
+        if res["Type"] == "AWS::IAM::Role":
+            for pol in res["Properties"].get("Policies", []):
+                out.extend(pol["PolicyDocument"]["Statement"])
+    return out
+
+
+@pytest.fixture(scope="module")
+def template() -> dict:
+    return _cfn(TEMPLATE)
+
+
+@pytest.fixture(scope="module")
+def function(template) -> dict:
+    (fn,) = _resources(template, "AWS::Serverless::Function").values()
+    return fn["Properties"]
+
+
+# ---------- 매일 알림 작업 템플릿 ----------
+
+
+def test_function_runs_existing_lambda_handler_in_demo_mode(function):
+    import app.jobs
+
+    module, attr = function["Handler"].rsplit(".", 1)
+    assert module == "app.jobs" and callable(getattr(app.jobs, attr))
+    assert function["Runtime"] == "python3.12"
+    env = function["Environment"]["Variables"]
+    assert env["DATABASE_URL"] == "sqlite:///:memory:"  # DB 없이 실행마다 샘플로
+    assert env["OPS_MAX_DRAFTS"] == "0"  # 메모리 DB 라 초안을 만들지 않는다
+    assert env["DEMO_NOW"] == "2026-12-14T09:00:00"
+    assert env["SLACK_WEBHOOK_PARAM"] == {"Ref": "SlackWebhookParamName"}
+    # 데모 모드(결정): LLM 설정 · 키 없음. 웹훅 값도 환경변수에 두지 않는다(SSM 이름만)
+    assert not {"LLM_PROVIDER", "ANTHROPIC_API_KEY", "SLACK_WEBHOOK_URL"} & set(env)
+
+
+def test_schedule_is_daily_9am_seoul_without_retries(function):
+    (event,) = function["Events"].values()
+    assert event["Type"] == "ScheduleV2"
+    props = event["Properties"]
+    assert props["ScheduleExpression"] == "cron(0 9 * * ? *)"
+    assert props["ScheduleExpressionTimezone"] == "Asia/Seoul"
+    # 재시도하면 Slack 알림이 두 번 갈 수 있다 — 스케줄러 · Lambda 비동기 둘 다 0
+    assert props["RetryPolicy"]["MaximumRetryAttempts"] == 0
+    assert function["EventInvokeConfig"]["MaximumRetryAttempts"] == 0
+
+
+def test_timeout_covers_summary_budget_and_slack(function):
+    from app.config import Settings
+
+    s = Settings(database_url="unused")
+    slack_timeout = 5
+    assert function["Timeout"] >= min(s.ops_llm_timeout_s, s.ops_summary_budget_s) + slack_timeout
+
+
+def test_one_alarm_on_alert_done_mark_missing_is_breaching(template):
+    alarms = _resources(template, "AWS::CloudWatch::Alarm")
+    assert len(alarms) == 1  # 작업 실패 알람 1개(결정)
+    (alarm,) = alarms.values()
+    a = alarm["Properties"]
+    (mf,) = _resources(template, "AWS::Logs::MetricFilter").values()
+    m = mf["Properties"]
+    assert m["FilterPattern"] == f'"{ALERT_DONE_MARK}"'  # 코드가 남기는 표시와 같아야 한다
+    t = m["MetricTransformations"][0]
+    assert (a["Namespace"], a["MetricName"]) == (t["MetricNamespace"], t["MetricName"])
+    assert a["Statistic"] == "Sum" and a["Period"] == 86400 and a["EvaluationPeriods"] == 1
+    assert a["ComparisonOperator"] == "LessThanThreshold" and a["Threshold"] == 1
+    assert a["TreatMissingData"] == "breaching"  # 실행이 아예 없던 날도 알람
+    assert a["AlarmActions"] == [{"Ref": "AlertTopic"}]
+
+
+def test_alarm_email_is_only_a_deploy_time_parameter(template):
+    p = template["Parameters"]["AlarmEmail"]
+    assert "Default" not in p and p["NoEcho"] is True
+    (sub,) = _resources(template, "AWS::SNS::Subscription").values()
+    assert sub["Properties"]["Protocol"] == "email"
+    assert sub["Properties"]["Endpoint"] == {"Ref": "AlarmEmail"}
+
+
+def test_execution_role_only_writes_own_logs_and_reads_one_parameter(template, function):
+    assert function["Role"] == {"Fn::GetAtt": ["DailyJobRole", "Arn"]}  # SAM 기본 역할(Resource "*") 대신
+    statements = _iam_statements(template)
+    actions = sorted(a for s in statements for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"]))
+    assert actions == ["logs:CreateLogStream", "logs:PutLogEvents", "ssm:GetParameter"]
+    for s in statements:
+        assert s["Resource"] != "*"
+    (log_group,) = _resources(template, "AWS::Logs::LogGroup").values()
+    assert log_group["Properties"]["LogGroupName"] == "/aws/lambda/" + function["FunctionName"]
+    assert log_group["Properties"]["RetentionInDays"] <= 30
+
+
+# ---------- IAM 공통: 와일드카드 동작 없음 ----------
+
+# Resource "*" 는 리소스 단위 권한이 없는 조회 · 검사 동작에만 허용한다.
+STAR_RESOURCE_OK = {
+    "logs:DescribeLogGroups",
+    "logs:DescribeMetricFilters",
+    "cloudformation:GetTemplateSummary",
+    "cloudformation:ValidateTemplate",
+}
+
+
+@pytest.mark.parametrize("path", [TEMPLATE, BOOTSTRAP], ids=["template", "github-oidc"])
+def test_no_wildcard_actions_and_star_resource_only_for_describe(path):
+    for s in _iam_statements(_cfn(path)):
+        assert s["Effect"] == "Allow"
+        actions = [s["Action"]] if isinstance(s["Action"], str) else s["Action"]
+        for a in actions:
+            assert "*" not in a, a
+        if s["Resource"] == "*":
+            assert set(actions) <= STAR_RESOURCE_OK, actions
+
+
+@pytest.mark.parametrize("path", [TEMPLATE, BOOTSTRAP], ids=["template", "github-oidc"])
+def test_iam_role_descriptions_are_latin1(path):
+    """IAM 역할 설명은 Latin-1 문자만 받는다(한글이면 배포가 실패한다 — cfn-lint E3031 로 찾음)."""
+    for res in _resources(_cfn(path), "AWS::IAM::Role").values():
+        res["Properties"].get("Description", "").encode("latin-1")
+
+
+def test_deploy_role_trusts_only_this_repo_main_branch_via_oidc():
+    doc = _cfn(BOOTSTRAP)
+    trust = doc["Resources"]["DeployRole"]["Properties"]["AssumeRolePolicyDocument"]["Statement"]
+    (st,) = trust
+    assert st["Action"] == "sts:AssumeRoleWithWebIdentity"
+    cond = st["Condition"]["StringEquals"]
+    assert cond["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
+    assert cond["token.actions.githubusercontent.com:sub"] == {"Fn::Sub": "repo:${GitHubRepo}:ref:refs/heads/main"}
+    # 배포 역할은 리소스를 직접 만들지 않는다 — 실행 역할을 CloudFormation 에만 넘긴다
+    pass_role = [s for s in _iam_statements(doc) if s.get("Sid") == "PassExecRole"]
+    assert pass_role[0]["Condition"]["StringEquals"]["iam:PassedToService"] == "cloudformation.amazonaws.com"
+    users = _resources(doc, "AWS::IAM::User") | _resources(doc, "AWS::IAM::AccessKey")
+    assert users == {}  # 장기 액세스 키를 만들지 않는다
+
+
+def test_artifact_bucket_is_private_and_expires():
+    (bucket,) = _resources(_cfn(BOOTSTRAP), "AWS::S3::Bucket").values()
+    p = bucket["Properties"]
+    assert all(p["PublicAccessBlockConfiguration"].values())
+    assert p["LifecycleConfiguration"]["Rules"][0]["ExpirationInDays"] <= 30
+
+
+# ---------- 배포 워크플로 ----------
+
+
+@pytest.fixture(scope="module")
+def workflow() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def test_workflow_is_manual_only(workflow):
+    triggers = workflow[True]  # YAML 1.1 에서 on: 은 True 로 읽힌다
+    assert set(triggers) == {"workflow_dispatch"}  # main push 자동 배포 없음(지시 5)
+    assert workflow["permissions"] == {"contents": "read", "id-token": "write"}
+    (job,) = workflow["jobs"].values()
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["env"]["AWS_REGION"] == "ap-northeast-2"
+
+
+def test_workflow_uses_oidc_role_not_access_keys(workflow):
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert not re.search(r"aws-access-key-id|aws-secret-access-key|AWS_SECRET_ACCESS_KEY|AKIA[0-9A-Z]{16}", text)
+    (job,) = workflow["jobs"].values()
+    (creds,) = [s for s in job["steps"] if str(s.get("uses", "")).startswith("aws-actions/configure-aws-credentials")]
+    assert creds["with"]["role-to-assume"] == "${{ vars.AWS_DEPLOY_ROLE_ARN }}"
+    run = "\n".join(s.get("run", "") for s in job["steps"])
+    assert "deploy/aws/stage.sh" in run and "sam validate --lint" in run
+    assert "--role-arn" in run and "secrets.ALARM_EMAIL" in text
+
+
+# ---------- Lambda 패키지 ----------
+
+
+def test_lambda_requirements_are_runtime_only():
+    names = {
+        re.split(r"[<>=\[]", line.strip())[0].lower()
+        for line in LAMBDA_REQUIREMENTS.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    assert names == {"sqlalchemy", "httpx", "pydantic"}  # 데모 모드라 anthropic 없음
+
+
+def test_stage_script_copies_only_app_and_sample_data():
+    text = (ROOT / "deploy/aws/stage.sh").read_text(encoding="utf-8")
+    (cp_line,) = [line for line in text.splitlines() if line.startswith("cp -R ")]
+    assert cp_line.split()[2:-1] == ["app", "sample_data"]  # .env · local.db 가 패키지에 들어가지 않게
+    assert ".aws-build/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+# ---------- Railway ----------
+
+
+def test_railway_starts_fresh_sqlite_demo_on_port():
+    cfg = json.loads(RAILWAY.read_text(encoding="utf-8"))
+    assert cfg["build"]["builder"] == "DOCKERFILE"
+    cmd = cfg["deploy"]["startCommand"]
+    assert "sqlite:////tmp/demo.db" in cmd and "rm -f /tmp/demo.db" in cmd  # 시작할 때 샘플로 다시 만든다(결정)
+    assert cmd.index("python -m app.jobs") < cmd.index("uvicorn")
+    assert "${PORT" in cmd
+    assert not re.search(r"(?i)api[_-]?key|webhook|password|secret", cmd)
+    from app.api import app as api
+
+    assert cfg["deploy"]["healthcheckPath"] in {r.path for r in api.routes}
