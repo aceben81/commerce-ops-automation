@@ -9,7 +9,8 @@
 - git diff · git log · git show            (--output · --ext-diff 등 파일을 쓰거나 외부 프로그램을 부르는 옵션 제외)
 - gh pr view · gh pr diff                  (읽기)
 - gh pr review <번호> --comment --body-file - <<'EOF' … EOF   (코멘트 하나. approve · request changes 금지)
-- pytest · .venv/bin/pytest                (🔴 재현용, 사람 결정. 결과 파일을 쓰는 옵션 · 플러그인 로드 제외)
+- pytest · .venv/bin/pytest                (🔴 재현용, 사람 결정. 인자는 허용 목록만: -q · -x · tests/ 아래 경로 · 경로::시험이름.
+                                            그 밖의 인자는 모두 막는다(-k · -o · -c · -p · --log-file · --debug · -qp 묶음 등))
 - scripts/check.sh · ./scripts/check.sh    (🔴 재현용, 사람 결정. 인자 없이)
 
 막는 것: 명령 이어 붙이기 · 리다이렉트 · 명령 치환(; & | < > ` $ 줄바꿈), 위 목록 밖의 모든 명령.
@@ -29,7 +30,7 @@ HEREDOC_RE = re.compile(r"^(?P<cmd>[^\n]*?)\s*<<\s*'(?P<tag>[A-Za-z_][A-Za-z0-9_
 GIT_SUBCOMMANDS = {"diff", "log", "show"}
 GIT_BAD_ARG_PREFIXES = ("--output", "--ext-diff", "--textconv", "-o")
 PYTEST_HEADS = {"pytest", ".venv/bin/pytest"}
-PYTEST_BAD_ARG_PREFIXES = ("--junitxml", "--junit-xml", "--result-log", "--resultlog", "-p", "--pastebin", "--basetemp")
+PYTEST_FLAGS = {"-q", "-x"}
 CHECK_SCRIPTS = {"scripts/check.sh", "./scripts/check.sh"}
 REVIEW_FLAGS = {"--comment", "-c", "--body-file", "-F", "-"}
 
@@ -58,6 +59,14 @@ def _review_ok(words: list[str]) -> str | None:
     return None
 
 
+def _pytest_arg_ok(arg: str) -> bool:
+    """-q · -x, 또는 tests/ 아래 경로(::시험이름 붙어도 됨). '..' 로 밖에 나가는 경로는 막는다."""
+    if arg in PYTEST_FLAGS:
+        return True
+    path = arg.split("::", 1)[0]
+    return path.startswith("tests/") and ".." not in path.split("/")
+
+
 def _simple_reason(words: list[str]) -> str | None:
     head = words[0]
     if head == "git":
@@ -73,8 +82,8 @@ def _simple_reason(words: list[str]) -> str | None:
             return "gh pr review 는 heredoc 본문 형태(--body-file - <<'EOF')로만 씁니다."
         return "gh 는 pr view · pr diff · pr review --comment 만 쓸 수 있습니다."
     if head in PYTEST_HEADS:
-        if any(a.startswith(PYTEST_BAD_ARG_PREFIXES) for a in words[1:]):
-            return "pytest 의 결과 파일 · 플러그인 옵션은 쓸 수 없습니다."
+        if not all(_pytest_arg_ok(a) for a in words[1:]):
+            return "pytest 는 -q · -x · tests/ 아래 경로(::시험이름)만 인자로 쓸 수 있습니다."
         return None
     if head in CHECK_SCRIPTS:
         return None if len(words) == 1 else "scripts/check.sh 는 인자 없이만 씁니다."
