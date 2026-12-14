@@ -33,6 +33,59 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **발견**: 배포 구성 작성 중 (AI 자체 점검)
 - **수정**: `app/jobs.py` 의 `current_time()` 이 `Asia/Seoul` 기준 시각을 쓰도록 함
 
+## PR 1~4 사람 검토 사례 (2026-12-14, T-009 에서 정리)
+
+형식: **AI 제안 → 사람 변경 → 이유 → 확인한 시험 → 근거**. 근거에 없는 것은 쓰지 않는다. 발견 주체는 모두 **사람 검토**(사람이 작업 파일 · PR 에서 결정)다.
+
+### 6. 챗봇 출력 토큰 상한 (T-003 · PR #3)
+- **AI 제안**: `max_tokens` 기본 8192
+- **사람 변경**: 2048
+- **이유**: 생각(adaptive thinking) 토큰도 이 상한에 들어간다. 끊기면(`stop=max_tokens`) "확인 못 함"으로 답하고 로그에 남긴다. `ASSISTANT_MAX_TOKENS` 로 바꿀 수 있다.
+- **확인한 시험**: `tests/test_assistant.py:test_default_limits_are_the_decided_values` · `test_max_tokens_limit_is_sent_to_provider` · `test_max_tokens_and_refusal`
+- **근거**: 커밋 `422d704` · `37a6cea`(PR #3), `docs/tasks/T-003-assistant-loop.md` 결정(사람) · AI가 정한 것
+
+### 7. 공급자 호출 시간 제한 (T-003 · PR #3)
+- **AI 제안**: 확인 필요(T-002 에서는 재시도를 SDK 기본 2회에 맡긴다고 적었다 — `docs/tasks/T-002-llm-provider.md` AI가 정한 것)
+- **사람 변경**: 공급자 호출에 남은 시간 기준 timeout 을 넘기고, 넘으면 "확인 못 함". 그 호출은 재시도 0
+- **이유**: SDK 재시도가 남은 시간을 넘기지 않게
+- **확인한 시험**: `tests/test_llm.py:test_anthropic_timeout_is_per_call_without_retry_and_becomes_timeout_error`, `tests/test_assistant.py:test_provider_gets_remaining_time_as_timeout` · `test_provider_timeout_becomes_cannot_confirm`
+- **근거**: 커밋 `dbb28e0` · `4a39d08`(PR #3), `docs/tasks/T-003-assistant-loop.md` 결정(사람)
+
+### 8. eval 비용 계산의 SDK 내부 접근 (T-004 · PR #4)
+- **AI 제안**: 예상 토큰을 세려고 `AnthropicProvider._client.messages.count_tokens` 를 직접 쓴다(T-002 코드를 바꾸지 않으려고)
+- **사람 변경**: 공개 메서드 `AnthropicProvider.count_tokens()` 를 더하고 eval 은 그것만 쓴다
+- **이유**: 내부 속성(`_client`) 직접 접근을 없애고, SDK 예외를 `LLMError` 로만 내게
+- **확인한 시험**: `tests/test_llm.py:test_anthropic_count_tokens_sends_model_and_returns_input_tokens`
+- **근거**: 커밋 `4714dd7` · `7cfa6b9`(PR #4), `docs/tasks/T-004-eval.md` 결정(사람) · AI가 정한 것
+
+### 9. CI eval 기준선 (T-004 · PR #4)
+- **AI 제안**: 0.9("0.9를 제안합니다")
+- **사람 변경**: 1.0
+- **이유**: 가짜 응답기는 결정적이라 하나라도 깨지면 실패해야 한다
+- **확인한 시험**: `tests/test_eval.py:test_main_fails_below_threshold` · `test_eval_fake_responder_passes_all_30` · `test_app_fake_responder_does_not_pass_so_eval_can_fail`
+- **근거**: 사람 결정은 커밋 `eb93d95`(PR #4) · `docs/tasks/T-004-eval.md` 결정(사람). AI 제안 0.9 는 PR · 커밋에 없고 Code 창 T-004 계획 보고에 있었다 — **사람 확인**(2026-12-14, T-009 결정)
+
+### 10. 평가 질문 수정 (T-004 · PR #4)
+- **AI 제안**: 첫 30문항 초안(수정 전 문항 내용은 저장소에 남아 있지 않다 — 확인 필요)
+- **사람 변경**: q04 · q08 기대 글자 추가, q24~27 읽기 도구 5개 허용 + 거절 표시 · 지어낸 숫자 없음으로 채점, q25 전화번호 형식 정규식 금지
+- **이유**: 확인 필요(PR · 작업 파일에는 바꾼 내용만 있고 이유는 적혀 있지 않다)
+- **확인한 시험**: `tests/test_eval.py:test_question_set_has_30_with_planned_mix` · `test_decline_marker_required` · `test_phone_regex_from_question_set_catches_formats` · `test_invented_numbers_fail_but_tool_and_question_numbers_pass`
+- **근거**: PR #4 본문 "AI가 만든 범위", `docs/tasks/T-004-eval.md` AI 보고. 문항 파일은 수정이 반영된 상태로 한 커밋(`1c55e75`)에 들어갔다
+
+### 11. 서버 측 fallback 제외 (T-002 · PR #2)
+- **AI 제안**: 서버 측 fallback(베타)을 넣는 쪽을 권함("저는 넣는 쪽을 권합니다")
+- **사람 변경**: 넣지 않는다. refusal 은 고정 안내문으로만 처리
+- **이유**: 베타 의존을 줄이고, 평가 결과가 어느 모델의 답인지 분명하게
+- **확인한 시험**: `tests/test_llm.py:test_anthropic_request_params`(요청에 `fallbacks` · `betas` 가 없음)
+- **근거**: 사람 결정은 커밋 `96c9549`(PR #2) · `docs/tasks/T-002-llm-provider.md` 결정(사람), `app/llm/anthropic_provider.py` 머리 주석. AI 권장은 PR · 커밋에 없고 Code 창 T-002 계획 보고에 있었다 — **사람 확인**(2026-12-14, T-009 결정)
+
+### 12. T-001 작업 파일의 "남은 것" 줄 (T-001 · PR #1, 사람이 직접 커밋)
+- **AI 제안**: AI 보고에 "남은 것: push · PR · CI 초록 확인(사람 확인 뒤)"
+- **사람 변경**: "남은 것: 없음 (push·PR·CI 초록 확인 완료, 사람 검토 후 병합)"으로 고침
+- **이유**: PR · CI 확인이 끝나 보고 내용이 현재 상태와 달라졌다
+- **확인한 시험**: 해당 없음(문서 한 줄)
+- **근거**: 커밋 `e3a61b7 review:`(PR #1, `docs/tasks/T-001-dev-setup.md` 1줄). 이 PR 본문의 "사람이 고친 것" 칸은 비어 있다 — 커밋과 PR 본문이 어긋난 사례
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): fifty2nd judge·auto 구조에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->
