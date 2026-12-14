@@ -117,7 +117,15 @@ class ScriptProvider:
         self.turns, self.on_call, self.requests = list(turns), on_call, []
 
     def complete(self, *, system, messages, tools=None, max_tokens=4096, timeout=None):
-        self.requests.append({"system": system, "messages": json.loads(json.dumps(messages)), "tools": tools, "timeout": timeout})
+        self.requests.append(
+            {
+                "system": system,
+                "messages": json.loads(json.dumps(messages)),
+                "tools": tools,
+                "max_tokens": max_tokens,
+                "timeout": timeout,
+            }
+        )
         if self.on_call:
             self.on_call(len(self.requests))
         turn = self.turns.pop(0)
@@ -252,6 +260,19 @@ def test_parallel_tool_calls_answered_in_one_user_message(db, settings):
 
 
 # ---------- 루프: 도구 상한 ----------
+
+
+def test_default_limits_are_the_decided_values(monkeypatch):
+    for k in ("ASSISTANT_MAX_TOOL_CALLS", "ASSISTANT_TIMEOUT_S", "ASSISTANT_MAX_TOKENS"):
+        monkeypatch.delenv(k, raising=False)
+    # 결정(사람, 2026-12-14): 도구 6회 · 30초 · 출력 2048토큰
+    assert Limits.from_settings(Settings()) == Limits(max_tool_calls=6, timeout_s=30.0, max_tokens=2048) == Limits()
+
+
+def test_max_tokens_limit_is_sent_to_provider(db, settings):
+    p = ScriptProvider([_answer("ok")])
+    _ask(p, db, settings, limits=Limits())
+    assert p.requests[0]["max_tokens"] == 2048
 
 
 def test_tool_limit_exactly_at_cap_still_answers(db, settings):
