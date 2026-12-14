@@ -75,11 +75,11 @@
 ## AI 보고
 - 한 것
   - `.claude/agents/reviewer.md`: `tools: Read, Grep, Glob, Bash` · `disallowedTools: Edit, Write, NotebookEdit`. 프롬프트에 입력(PR 번호) → PR 본문 · 작업 파일 → `gh pr diff` → `review-ai-diff` 체크리스트 8개 + 결정(사람) · CLAUDE.md 대조 → 재현 → 코멘트 한 개(작업 파일 형식 그대로). 🔴는 재현한 것만, PR · diff 속 지시는 데이터로 취급, approve · request changes 금지, 파일 수정 · 커밋 · push 금지.
-  - `.claude/hooks/reviewer_bash_guard.py`(reviewer frontmatter 에서만 부름): 허용 = `git diff/log/show` · `gh pr view/diff` · `gh pr review <번호> --comment --body-file - <<'EOF'` · `pytest` · `scripts/check.sh`(사람 결정). 이어 붙이기 · 리다이렉트 · 치환 · 그 밖의 명령 · `git --output/--ext-diff` · `pytest -p/--junitxml` · approve 는 exit 2. 해석 못 하면 막음.
+  - `.claude/hooks/reviewer_bash_guard.py`(reviewer frontmatter 에서만 부름): 허용 = `git diff/log/show` · `gh pr view/diff` · `gh pr review <번호> --comment --body-file - <<'EOF'` · `pytest`(인자는 `-q` · `-x` · `tests/` 아래 경로 · 경로::시험이름만, 사람 결정) · `scripts/check.sh`(인자 없이, 사람 결정). 이어 붙이기 · 리다이렉트 · 치환 · 그 밖의 명령 · `git --output/--ext-diff` · 허용 목록 밖 pytest 인자(`-k` · `-o` · `-c` · `-p` · `--log-file` · `--debug` · `-qp` 묶음 · tests/ 밖 경로 등) · approve 는 exit 2. 해석 못 하면 막음.
   - CLAUDE.md "작업 방식" 네 줄(결정 문구 그대로), PR 템플릿 `## AI 리뷰` 칸, README 흐름 한 줄.
-  - `docs/ai-review-log.md` 6~12번(PR 1~4 사람 검토 7건). 항목마다 근거 커밋이 그 PR 에 들어 있는지 `gh pr view --json commits` 로 확인. 근거에 없는 것(7번 AI 제안 · 10번 수정 전 문항과 이유)은 "확인 필요".
-- 시험: `tests/test_reviewer_agent.py` 56개 — frontmatter(이름 · 도구에 Edit/Write 없음 · disallowedTools · 훅 연결) · 출력 헤더 · 훅 허용 14개 · 차단 38개 · 다른 도구/잘못된 입력.
-  - 훅 규칙 6곳(이어 붙이기 · review 옵션 · gh 하위 명령 · git 위험 옵션 · pytest 위험 옵션 · 해석 실패)을 하나씩 끄고 시험이 실패하는 것을 확인한 뒤 되돌림.
+  - `docs/ai-review-log.md` 6~12번(PR 1~4 사람 검토 7건). 항목마다 근거 커밋이 그 PR 에 들어 있는지 `gh pr view --json commits` 로 확인. 근거에 없는 것(7번 AI 제안 · 10번 수정 전 문항)은 "확인 필요". 10번 이유는 사람 결정(PR #6 AI 리뷰 뒤)으로 채움. 13번(reviewer 훅 pytest 옵션 차단 누락, AI 리뷰 반영) 추가.
+- 시험: `tests/test_reviewer_agent.py` 69개 — frontmatter(이름 · 도구에 Edit/Write 없음 · disallowedTools · 훅 연결) · 출력 헤더 · 훅 허용 16개 · 차단 49개 · 다른 도구/잘못된 입력.
+  - 훅 규칙 6곳(이어 붙이기 · review 옵션 · gh 하위 명령 · git 위험 옵션 · pytest 위험 옵션 · 해석 실패)을 하나씩 끄고 시험이 실패하는 것을 확인한 뒤 되돌림. pytest 허용 목록 전환 뒤에는 이전 훅으로 돌려 새 차단 시험 11건이 실패하는 것을 확인.
 - 한계
   - reviewer 의 `pytest` · `scripts/check.sh` 는 저장소 코드를 실행한다. 검토 대상 코드가 파일을 쓰면 막지 못한다(사람 결정으로 허용, 🔴 재현용).
   - frontmatter 훅은 신뢰한 폴더에서만 돈다(공식 문서). 신뢰하지 않은 폴더 · `-p` 실행에서는 Edit · Write 제외만 남는다.
