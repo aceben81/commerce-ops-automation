@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "commerce-ops": {
+      "command": "python",
+      "args": ["-m", "mcp_server.server"],
+      "env": {
+        "DATABASE_URL": "${DATABASE_URL}",
+        "DEMO_NOW": "${DEMO_NOW}"
+      }
+    }
+  }
+}
