@@ -53,7 +53,7 @@
 - 0: `feature/T-001-dev-setup` 첫 커밋 `docs: 진행 계획과 T-001 작업 파일`(두 문서만). 이후 계획 보고 → 사람 승인(결정 3줄 추가) → 구현
 - 1·2·5: `scripts/check.sh`(ruff · format · pytest · gitleaks 기록 + 작업 폴더 → `CHECK_PASS`/`CHECK_FAIL <단계>`), `.githooks/pre-push`(push 범위만 검사, 없으면 경고 후 통과), `scripts/setup-dev.sh`(→ `SETUP_OK`)
   - pre-push 확인: 새 가지 범위 1커밋 검사 통과 · 스크래치 저장소의 가짜 토큰 커밋은 rc=1로 막음 · gitleaks 없는 PATH에서는 경고 후 rc=0
-- 3: CI `secrets` job(gitleaks 8.30.1 linux_x64 + 같은 릴리스 checksums SHA256 확인 → `gitleaks git` 전체 이력) · `test` job은 Python 3.12/3.13 matrix. 체크섬 확인 명령은 로컬에서 같은 파일로 OK 확인(CI 실행은 push 뒤 확인 필요)
+- 3: CI `secrets` job(gitleaks 8.30.1 linux_x64 + 같은 릴리스 checksums SHA256 확인 → `gitleaks git` 전체 이력) · `test` job은 Python 3.12/3.13 matrix. CI run 49270953209(PR #1): `secrets` 통과(`gitleaks_8.30.1_linux_x64.tar.gz: OK` · 17커밋 `no leaks found`) · `test (3.12)` 통과(76 passed) · `test (3.13)` 통과(76 passed)
 - 4: `.claude/settings.json` + `.claude/hooks/guard_secrets.py`(PreToolUse) · `require_verification.py`(Stop) · `tests/test_claude_hooks.py` 51개(Stop ①~④ + `2>`·/dev/null 제외 시험 포함). 시스템 python3(3.11)에서도 훅 동작 확인
 - 6~10: PR 템플릿 · `docs/tasks/_TEMPLATE.md` · `docs/tasks/README.md` · `review-ai-diff` 스킬 · CLAUDE.md(지시 문장 그대로) · README 4줄
 - 11(보고만): gitleaks 전체 이력 0건(커밋 16개, 모든 ref) · 샘플(sample_data/ · make_sample_data.py) 밖 실제처럼 보이는 전화 0건 · 이메일 0건(noreply@anthropic.com · example 도메인 제외) · 주소 0건
