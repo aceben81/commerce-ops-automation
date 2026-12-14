@@ -12,7 +12,7 @@
               └→ Lambda commerce-ops-daily-job (app.jobs.lambda_handler, 메모리 SQLite · 샘플 · 데모 모드, 초안 끔)
                    ├→ SSM Parameter Store SecureString(/commerce-ops/slack-webhook-url) 읽기
                    ├→ Slack 알림
-                   └→ 로그 "DAILY_ALERT_DONE" → 지표 필터 → 알람(1시간 단위 26시간 연속 0, 데이터 없음도 알람) → SNS 메일
+                   └→ 로그 "DAILY_ALERT_DONE" → 지표 필터 → 알람(1시간 단위 26시간 연속 0 — 놓친 실행 뒤 약 2시간, 데이터 없음도 알람) → SNS 메일
 [GitHub]    Deploy AWS (manual) 워크플로 — workflow_dispatch, main 가지만, OIDC 역할(장기 키 없음)
 ```
 
