@@ -1,0 +1,50 @@
+[
+ {
+  "sku": "DESK-1200",
+  "name": "책상 1200",
+  "stock": 60,
+  "incoming": 0,
+  "lead_time_days": 14,
+  "order_unit": 10
+ },
+ {
+  "sku": "CHAIR-01",
+  "name": "의자 기본형",
+  "stock": 60,
+  "incoming": 0,
+  "lead_time_days": 10,
+  "order_unit": 20
+ },
+ {
+  "sku": "SHELF-5",
+  "name": "5단 선반",
+  "stock": 20,
+  "incoming": 30,
+  "lead_time_days": 21,
+  "order_unit": 5
+ },
+ {
+  "sku": "SOFA-3S",
+  "name": "3인 소파",
+  "stock": 4,
+  "incoming": 0,
+  "lead_time_days": 30,
+  "order_unit": 2
+ },
+ {
+  "sku": "BED-Q",
+  "name": "퀸 침대 프레임",
+  "stock": 25,
+  "incoming": 0,
+  "lead_time_days": 20,
+  "order_unit": 5
+ },
+ {
+  "sku": "MIRROR-L",
+  "name": "전신 거울",
+  "stock": 80,
+  "incoming": 0,
+  "lead_time_days": 14,
+  "order_unit": 10
+ }
+]

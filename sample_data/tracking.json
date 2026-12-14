@@ -1,0 +1,227 @@
+{
+ "251282538206": {
+  "status": "배송완료",
+  "changed_at": "2026-11-19T05:00:00",
+  "delivered": true
+ },
+ "130201276659": {
+  "status": "배송완료",
+  "changed_at": "2026-11-19T05:00:00",
+  "delivered": true
+ },
+ "816039851953": {
+  "status": "배송완료",
+  "changed_at": "2026-11-19T02:00:00",
+  "delivered": true
+ },
+ "933251567391": {
+  "status": "배송완료",
+  "changed_at": "2026-11-19T19:00:00",
+  "delivered": true
+ },
+ "204710990461": {
+  "status": "배송완료",
+  "changed_at": "2026-11-20T02:00:00",
+  "delivered": true
+ },
+ "235447068293": {
+  "status": "배송완료",
+  "changed_at": "2026-11-20T13:00:00",
+  "delivered": true
+ },
+ "312933106111": {
+  "status": "배송완료",
+  "changed_at": "2026-11-21T06:00:00",
+  "delivered": true
+ },
+ "190130840140": {
+  "status": "배송완료",
+  "changed_at": "2026-11-22T07:00:00",
+  "delivered": true
+ },
+ "504425519849": {
+  "status": "배송완료",
+  "changed_at": "2026-11-22T20:00:00",
+  "delivered": true
+ },
+ "901158030343": {
+  "status": "배송완료",
+  "changed_at": "2026-11-24T00:00:00",
+  "delivered": true
+ },
+ "945433611429": {
+  "status": "배송완료",
+  "changed_at": "2026-11-24T18:00:00",
+  "delivered": true
+ },
+ "169869415070": {
+  "status": "배송완료",
+  "changed_at": "2026-11-26T07:00:00",
+  "delivered": true
+ },
+ "605272201394": {
+  "status": "배송완료",
+  "changed_at": "2026-11-26T22:00:00",
+  "delivered": true
+ },
+ "743158526982": {
+  "status": "배송완료",
+  "changed_at": "2026-11-27T00:00:00",
+  "delivered": true
+ },
+ "658939878788": {
+  "status": "배송완료",
+  "changed_at": "2026-11-26T14:00:00",
+  "delivered": true
+ },
+ "754474071330": {
+  "status": "배송완료",
+  "changed_at": "2026-11-29T03:00:00",
+  "delivered": true
+ },
+ "926939990836": {
+  "status": "배송완료",
+  "changed_at": "2026-11-28T16:00:00",
+  "delivered": true
+ },
+ "598895488714": {
+  "status": "배송완료",
+  "changed_at": "2026-11-28T22:00:00",
+  "delivered": true
+ },
+ "790933616150": {
+  "status": "배송완료",
+  "changed_at": "2026-11-30T00:00:00",
+  "delivered": true
+ },
+ "939124570476": {
+  "status": "배송완료",
+  "changed_at": "2026-11-29T16:00:00",
+  "delivered": true
+ },
+ "119278414725": {
+  "status": "배송완료",
+  "changed_at": "2026-11-29T15:00:00",
+  "delivered": true
+ },
+ "726541280440": {
+  "status": "배송완료",
+  "changed_at": "2026-11-30T23:00:00",
+  "delivered": true
+ },
+ "937424066816": {
+  "status": "배송완료",
+  "changed_at": "2026-12-01T06:00:00",
+  "delivered": true
+ },
+ "680958994499": {
+  "status": "배송완료",
+  "changed_at": "2026-12-02T04:00:00",
+  "delivered": true
+ },
+ "815849444665": {
+  "status": "배송완료",
+  "changed_at": "2026-12-03T02:00:00",
+  "delivered": true
+ },
+ "345877882397": {
+  "status": "배송완료",
+  "changed_at": "2026-12-02T18:00:00",
+  "delivered": true
+ },
+ "177340295766": {
+  "status": "배송완료",
+  "changed_at": "2026-12-04T08:00:00",
+  "delivered": true
+ },
+ "464469358785": {
+  "status": "배송완료",
+  "changed_at": "2026-12-04T07:00:00",
+  "delivered": true
+ },
+ "244049912883": {
+  "status": "집하",
+  "changed_at": "2026-12-10T09:00:00",
+  "delivered": false
+ },
+ "623060957599": {
+  "status": "배송완료",
+  "changed_at": "2026-12-04T14:00:00",
+  "delivered": true
+ },
+ "565378164447": {
+  "status": "배송완료",
+  "changed_at": "2026-12-05T02:00:00",
+  "delivered": true
+ },
+ "900593162298": {
+  "status": "집하",
+  "changed_at": "2026-12-10T09:00:00",
+  "delivered": false
+ },
+ "591929601508": {
+  "status": "배송완료",
+  "changed_at": "2026-12-06T05:00:00",
+  "delivered": true
+ },
+ "986666495028": {
+  "status": "배송완료",
+  "changed_at": "2026-12-07T03:00:00",
+  "delivered": true
+ },
+ "541800309361": {
+  "status": "배송완료",
+  "changed_at": "2026-12-07T19:00:00",
+  "delivered": true
+ },
+ "565081604082": {
+  "status": "배송완료",
+  "changed_at": "2026-12-08T20:00:00",
+  "delivered": true
+ },
+ "909941412032": {
+  "status": "배송완료",
+  "changed_at": "2026-12-10T02:00:00",
+  "delivered": true
+ },
+ "626495033786": {
+  "status": "배송완료",
+  "changed_at": "2026-12-10T07:00:00",
+  "delivered": true
+ },
+ "753129325865": {
+  "status": "배송완료",
+  "changed_at": "2026-12-11T03:00:00",
+  "delivered": true
+ },
+ "755321467395": {
+  "status": "배송완료",
+  "changed_at": "2026-12-11T01:00:00",
+  "delivered": true
+ },
+ "835316694200": {
+  "status": "배송완료",
+  "changed_at": "2026-12-10T13:00:00",
+  "delivered": true
+ },
+ "811554491388": {
+  "status": "배송완료",
+  "changed_at": "2026-12-12T01:00:00",
+  "delivered": true
+ },
+ "784868121383": {
+  "status": "배송완료",
+  "changed_at": "2026-12-11T18:00:00",
+  "delivered": true
+ },
+ "504776119396": {
+  "status": "배송완료",
+  "changed_at": "2026-12-13T06:00:00",
+  "delivered": true
+ },
+ "428799513174": {
+  "status": "배송출발",
+  "changed_at": "2026-12-14T04:00:00",
+  "delivered": false
+ }
+}

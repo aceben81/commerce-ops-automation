@@ -1,0 +1,274 @@
+{
+ "data": [
+  {
+   "orderId": "900000003",
+   "orderedAt": "2026-11-17T02:00:00",
+   "receiver": {
+    "name": "최테스트03",
+    "postCode": "16247"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000006",
+   "orderedAt": "2026-11-18T02:00:00",
+   "receiver": {
+    "name": "조테스트06",
+    "postCode": "63731"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000009",
+   "orderedAt": "2026-11-20T07:00:00",
+   "receiver": {
+    "name": "임테스트09",
+    "postCode": "44336"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000012",
+   "orderedAt": "2026-11-22T18:00:00",
+   "receiver": {
+    "name": "박테스트12",
+    "postCode": "25867"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "SHELF-5",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000015",
+   "orderedAt": "2026-11-25T00:00:00",
+   "receiver": {
+    "name": "강테스트15",
+    "postCode": "10150"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000018",
+   "orderedAt": "2026-11-27T03:00:00",
+   "receiver": {
+    "name": "장테스트18",
+    "postCode": "52909"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "SHELF-5",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000021",
+   "orderedAt": "2026-11-28T00:00:00",
+   "receiver": {
+    "name": "이테스트21",
+    "postCode": "33806"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000024",
+   "orderedAt": "2026-11-28T23:00:00",
+   "receiver": {
+    "name": "정테스트24",
+    "postCode": "16692"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000027",
+   "orderedAt": "2026-12-01T02:00:00",
+   "receiver": {
+    "name": "윤테스트27",
+    "postCode": "61877"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000030",
+   "orderedAt": "2026-12-02T07:00:00",
+   "receiver": {
+    "name": "김테스트30",
+    "postCode": "16003"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000033",
+   "orderedAt": "2026-12-03T02:00:00",
+   "receiver": {
+    "name": "최테스트33",
+    "postCode": "07181"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "SOFA-3S",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000036",
+   "orderedAt": "2026-12-05T03:00:00",
+   "receiver": {
+    "name": "조테스트36",
+    "postCode": "19254"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000039",
+   "orderedAt": "2026-12-06T20:00:00",
+   "receiver": {
+    "name": "임테스트39",
+    "postCode": "01141"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "SOFA-3S",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000042",
+   "orderedAt": "2026-12-08T07:00:00",
+   "receiver": {
+    "name": "박테스트42",
+    "postCode": "50019"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "DESK-1200",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000045",
+   "orderedAt": "2026-12-08T13:00:00",
+   "receiver": {
+    "name": "강테스트45",
+    "postCode": "06372"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "SHELF-5",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000048",
+   "orderedAt": "2026-12-11T06:00:00",
+   "receiver": {
+    "name": "장테스트48",
+    "postCode": "36234"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  },
+  {
+   "orderId": "900000051",
+   "orderedAt": "2026-12-13T15:00:00",
+   "receiver": {
+    "name": "이테스트51",
+    "postCode": "11187"
+   },
+   "orderItems": [
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    },
+    {
+     "externalVendorSkuCode": "CHAIR-01",
+     "shippingCount": 1
+    }
+   ]
+  }
+ ]
+}
