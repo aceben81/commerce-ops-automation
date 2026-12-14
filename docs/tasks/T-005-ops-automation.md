@@ -10,7 +10,7 @@
 - 배송 지연 고객 안내 문구는 **초안만** 만든다. 보내는 코드는 만들지 않는다(사람 승인 단계 없이 외부 발송 금지, CLAUDE.md 6번).
 - 키가 없으면 가짜 응답기로 돈다. 이때 요약 · 초안 맨 앞에 "데모 모드 — 실제 AI 아님(API 키 미연결)"을 붙인다.
 - 공급자는 T-002의 `get_provider()`를 그대로 쓴다(`LLM_PROVIDER=anthropic` + 키일 때만 실제 API, 기본 모델 `claude-sonnet-5-5`).
-- (PR #5 AI 리뷰 후) `run_daily` 순서는 요약 → 알림 발송 → 초안. 요약은 전체 예산 `OPS_SUMMARY_BUDGET_S`(기본 30초) 안에서만 만들고, 초안 생성 · 저장 실패는 알림에 영향을 주지 않는다.
+- `run_daily` 순서는 요약 → 알림 발송 → 초안. 요약은 전체 예산 `OPS_SUMMARY_BUDGET_S`(기본 30초) 안에서만 만들고, 초안 생성 · 저장 실패는 알림에 영향을 주지 않는다. — 근거: 2026-12-14 사람 지시(PR 5 1차 AI 리뷰 뒤)
 
 ## 결정(사람, 2026-12-14 — 계획 승인 때)
 - 초안 저장은 DB 테이블 `notice_drafts`(마이그레이션 포함).
@@ -40,10 +40,11 @@
 - 한 것
   - `app/services/daily_summary.py` 알림 맨 위 한 단락 요약. 입력은 건수 · 최장 일수 9개 숫자뿐(주문번호 · 이름 · 상품명 없음). 답에서 숫자(쉼표 · 소수 포함)를 모두 뽑아 입력 값 집합에 없으면 요약을 버리고 원래 알림만 보낸다.
   - `app/services/notice_drafts.py` 지연 건마다 사람이 정한 형식으로 초안 → `notice_drafts` 에 `PENDING_APPROVAL` 로만 저장. 주문당 하나, 이미 있으면 LLM 을 다시 부르지도 덮어쓰지도 않는다. 연락처 모양(전화 · 이메일 · URL) · 주문번호 빠짐 · "고객님" 빠짐 · 고객 이름 들어감이면 저장하지 않는다. 한 번 실행에 `OPS_MAX_DRAFTS`(20)개까지. **발송 · 승인 · 상태 변경 함수 없음.**
-  - `app/services/ops_llm.py` 공통 호출: 보내기 전 `redact()`(T-003), `LLMError` · refusal · `end_turn` 아닌 끝 · 빈 답이면 None(예외를 밖으로 내지 않음). 데모 모드면 `DEMO_NOTICE` 를 맨 앞에.
+  - `app/services/ops_llm.py` 공통 호출: 보내기 전 `redact()`(T-003), `LLMError` · 그 밖의 모든 예외(예외 종류만 로그 한 줄) · refusal · `end_turn` 아닌 끝 · 빈 답이면 None(예외를 밖으로 내지 않음). 데모 모드면 `DEMO_NOTICE` 를 맨 앞에.
   - `app/llm/ops_fake_provider.py` 업무 전용 가짜 응답기(받은 JSON 값만으로 고정 문장). `app/jobs.py` `ops_provider()` 가 `get_provider()` 결과가 챗봇용 가짜면 이것으로 바꾼다. `run_daily(llm=None)` 기본값이라 기존 동작 · 시험은 그대로, `lambda_handler` 만 넘긴다.
   - `NoticeDraft` 모델 + `migrations/versions/0002_notice_drafts.py`. 설정 `SHOP_NAME`(기본 `데모상점`) · `OPS_LLM_TIMEOUT_S`(20) · `OPS_MAX_DRAFTS`(20). README 설명 · 데모 출력 갱신.
-- 시험: `tests/test_ops_automation.py` 35개 — 숫자 검사(지어낸 건수 · 더한 합 · 비율 · 날짜) · 공급자 오류 6종 · refusal · 잘린 답 → 기존 알림만(초안은 첫 실패에서 멈춤) · 키 없음 3가지 → 데모 표시 · 승인 대기 저장과 형식 · 발송 함수 없음(모듈 함수 목록 · 앱 안 `NoticeDraft` 사용처) · 두 번 실행해도 하나 · 덮어쓰기 없음 · 연락처 5종 · 고객 이름 · 가림(이름 · 전화) · 잘못된 `LLM_PROVIDER` 에도 알림 나감.
+  - `app/jobs.py` `run_daily` 순서는 요약 → 알림 발송 → 초안(PR 5 1차 AI 리뷰 뒤 결정). 요약 호출의 시간 상한은 `min(OPS_LLM_TIMEOUT_S, OPS_SUMMARY_BUDGET_S)`(예산 기본 30초, 0 이하면 요약 없음). 초안 생성 · 저장이 실패하면 되돌리고(rollback) 로그만 남긴다 — 알림은 이미 나갔다. `OPS_SUMMARY_BUDGET_S` 는 README · `.env.example` 에 추가.
+- 시험: `tests/test_ops_automation.py` 49개 — 숫자 검사(지어낸 건수 · 더한 합 · 비율 · 날짜) · 공급자 오류 6종 · refusal · 잘린 답 → 기존 알림만(초안은 첫 실패에서 멈춤) · 키 없음 3가지 → 데모 표시 · 승인 대기 저장과 형식 · 발송 함수 없음(모듈 함수 목록 · 앱 안 `NoticeDraft` 사용처) · 두 번 실행해도 하나 · 덮어쓰기 없음 · 연락처 5종 · 고객 이름 · 가림(이름 · 전화) · 잘못된 `LLM_PROVIDER` 에도 알림 나감 · 예상 밖 예외 4종 → 기존 알림만(로그 한 줄) · 순서(요약 → 알림 → 초안) · 요약 예산(경계: 예산 = 호출 상한 · 0 · 음수) · 초안 만들기 · 저장 실패에도 알림 나감.
   - 규칙 7곳(숫자 검사 · redact · 연락처 검사 · 실패 시 멈춤 · refusal · 데모 표시 · 멱등)을 하나씩 일부러 끄고 시험이 실패하는 것을 확인한 뒤 되돌림. refusal 은 처음에 살아남아(잘린 답 검사가 같이 잡음) 로그 시험을 더함.
 - 마이그레이션: 로컬 임시 MySQL 8.4 컨테이너(이 확인에만 쓰고 지움)에서 `alembic upgrade head` → `alembic check`("No new upgrade operations detected.") → `alembic downgrade -1`(0001) → 다시 upgrade(0002) 확인. 같은 DB 에서 데모 작업 두 번: 초안 2건 → 두 번째 0건, 한글 본문 저장 확인. 운영 DB 에는 적용하지 않음(백업 단계 해당 없음). 저장소의 docker compose DB 는 비밀번호 파일이 필요해 쓰지 않았다.
 - 돌리지 않은 것: 실제 API · 실제 Slack 발송(지시대로). 실제 모델이 숫자 검사를 얼마나 자주 통과하는지는 모른다.
