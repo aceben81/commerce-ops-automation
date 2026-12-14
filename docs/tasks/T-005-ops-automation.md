@@ -1,7 +1,7 @@
 # T-005 업무 자동화 — 매일 알림 요약 · 배송 지연 안내 문구 초안
 
 - 받는 곳: Claude Code
-- 상태: Draft PR #5 — AI 리뷰 🟡 3건 반영, 재리뷰 중
+- 상태: Draft PR #5 — AI 리뷰 1차 🟡 3건 · 2차 🟡 2건 · 3차 🟡 1건(PR 본문) 반영, 4차 리뷰 중
 - 가지: feature/T-005-ops-automation → PR
 - 만든 곳: Claude 앱(기획) · 2026-12-14 — plan.md "순서" 5번
 
