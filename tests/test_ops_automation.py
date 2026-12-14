@@ -374,3 +374,12 @@ def test_bad_llm_provider_setting_does_not_stop_alert(monkeypatch):
     s = _fresh_session()
     result, notifier = _run(s, ops_provider())
     assert notifier.sent == [_baseline_message()] and result["summary"] is False
+
+
+def test_refusal_is_logged_as_refusal(caplog):
+    from app.services.ops_llm import ask_text
+
+    llm = LiveLikeProvider(summary="", stop_reason="refusal")
+    with caplog.at_level("WARNING", logger="app.services.ops_llm"):
+        assert ask_text(llm, system="s", payload={"task": "x"}, timeout=1) is None
+    assert "거절" in caplog.text
