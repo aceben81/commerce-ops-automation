@@ -6,6 +6,8 @@
 - tool_choice 도 보내지 않는다(기본 auto. Sonnet 5.5 에서 any/tool 강제는 400).
 - temperature · top_p · top_k 는 보내지 않는다(SDK 2.x 가 쓰는 API 버전 2026-10-21 에서 400).
 - 서버 측 fallback 은 쓰지 않는다(결정). refusal 은 고정 안내문으로 바꾼다.
+- `timeout`(초)을 받으면 그 호출만 그 시간으로 자르고 재시도하지 않는다(SDK 는 timeout 도 재시도해서
+  실제 시간이 timeout×(재시도+1) 까지 늘어나므로). 넘으면 LLMError(kind="timeout").
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ class AnthropicProvider:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> LLMResult:
         params: dict[str, Any] = {
             "model": self.model,
@@ -69,9 +72,10 @@ class AnthropicProvider:
         if tools:
             params["tools"] = tools
 
+        client = self._client if timeout is None else self._client.with_options(timeout=timeout, max_retries=0)
         started = self._clock()
         try:
-            response = self._client.messages.create(**params)
+            response = client.messages.create(**params)
         except anthropic.AuthenticationError as e:
             raise LLMError("auth", "API 키 인증 실패", status_code=e.status_code) from e
         except anthropic.PermissionDeniedError as e:
@@ -84,7 +88,9 @@ class AnthropicProvider:
             raise LLMError("server", "Anthropic 서버 오류", status_code=e.status_code) from e
         except anthropic.APIStatusError as e:
             raise LLMError("api", f"API 오류: {e.message}", status_code=e.status_code) from e
-        except anthropic.APIConnectionError as e:  # APITimeoutError 포함
+        except anthropic.APITimeoutError as e:  # APIConnectionError 의 하위 클래스라 먼저 잡는다
+            raise LLMError("timeout", "Anthropic API 호출이 시간 상한을 넘었습니다") from e
+        except anthropic.APIConnectionError as e:
             raise LLMError("connection", "Anthropic API 에 연결하지 못했습니다") from e
         latency_ms = int((self._clock() - started) * 1000)
         return to_result(response, latency_ms=latency_ms, provider=self.name)

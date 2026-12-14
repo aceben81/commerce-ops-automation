@@ -51,7 +51,7 @@ class LLMResult:
         return self.stop_reason == "refusal"
 
 
-ErrorKind = Literal["auth", "rate_limit", "connection", "bad_request", "server", "api", "not_implemented"]
+ErrorKind = Literal["auth", "rate_limit", "connection", "timeout", "bad_request", "server", "api", "not_implemented"]
 
 
 class LLMError(Exception):
@@ -74,4 +74,5 @@ class LLMProvider(Protocol):
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,  # 이 호출에 쓸 수 있는 초. 넘으면 LLMError(kind="timeout")
     ) -> LLMResult: ...
