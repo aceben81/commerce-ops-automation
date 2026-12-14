@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -65,3 +65,21 @@ class Product(Base):
     incoming: Mapped[int] = mapped_column(Integer, default=0)  # 발주했지만 아직 입고 안 된 수량
     lead_time_days: Mapped[int] = mapped_column(Integer, default=14)
     order_unit: Mapped[int] = mapped_column(Integer, default=1)  # 발주 단위(박스 입수 등)
+
+
+class NoticeDraft(Base):
+    """배송 지연 고객 안내 문구 초안. 사람이 승인하기 전까지 보내지 않는다(이 저장소에 발송 코드 없음)."""
+
+    __tablename__ = "notice_drafts"
+    # 주문 하나에 초안 하나 — 다시 돌려도 새로 만들거나 덮어쓰지 않는다
+    __table_args__ = (UniqueConstraint("channel", "channel_order_id", name="uq_notice_draft_order"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(30))
+    channel_order_id: Mapped[str] = mapped_column(String(64))
+    tracking_no: Mapped[str] = mapped_column(String(40))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="PENDING_APPROVAL")  # 승인 대기
+    mode: Mapped[str] = mapped_column(String(10))  # live / demo
+    model: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
