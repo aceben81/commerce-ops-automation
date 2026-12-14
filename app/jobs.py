@@ -2,6 +2,7 @@
 
 import logging
 import os
+from dataclasses import replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -23,6 +24,9 @@ from app.services.report import build_daily_message
 from app.tracking.base import TrackingClient
 
 logger = logging.getLogger(__name__)
+
+# 알림 단계를 마치면 남기는 표시. AWS 에서는 이 줄을 세는 로그 지표로 "알림 전송까지 성공"을 본다(T-007 실패 알람).
+ALERT_DONE_MARK = "DAILY_ALERT_DONE"
 
 
 def run_daily(
@@ -71,6 +75,7 @@ def run_daily(
         msg = f"{summary}\n\n{msg}"
     if msg:
         notifier.send(msg)
+    logger.info("%s notified=%s", ALERT_DONE_MARK, bool(msg))
     drafts = DraftRunResult()
     if llm is not None:
         try:
@@ -134,8 +139,22 @@ def current_time() -> datetime:
     return datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None)
 
 
-def lambda_handler(event, context):  # AWS Lambda 진입점 (EventBridge 스케줄)
+def slack_webhook_from_ssm(name: str, client=None) -> str:
+    """SSM Parameter Store SecureString 에서 Slack 웹훅 URL 을 읽는다. 값은 로그에 남기지 않는다.
+    CloudFormation 은 Lambda 환경변수에 SecureString 을 넣을 수 없어(ssm-secure 미지원) 실행 때 읽는다."""
+    if client is None:
+        import boto3  # Lambda 실행 환경에 들어 있다. 로컬 · 시험은 client 를 넘긴다
+
+        client = boto3.client("ssm")
+    return client.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+
+
+def lambda_handler(event, context, ssm_client=None):  # AWS Lambda 진입점 (EventBridge 스케줄)
+    logging.getLogger().setLevel(logging.INFO)  # Lambda 기본은 WARNING — 완료 표시(INFO)가 로그에 남게 한다
     settings = get_settings()
+    param = os.getenv("SLACK_WEBHOOK_PARAM")
+    if param:  # 읽지 못하면 예외로 실패시킨다(완료 표시가 없으니 실패 알람이 울린다)
+        settings = replace(settings, slack_webhook_url=slack_webhook_from_ssm(param, ssm_client))
     session, adapters, tracking, notifier = build_demo_runtime(settings)
     from app.demo import SAMPLE
 
