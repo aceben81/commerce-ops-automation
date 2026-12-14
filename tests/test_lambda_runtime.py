@@ -94,7 +94,7 @@ def test_lambda_fails_without_done_mark_when_slack_fails(lambda_env, monkeypatch
         raise slack_module.httpx.ConnectError("down")
 
     monkeypatch.setattr(slack_module.httpx, "post", broken_post)
-    with caplog.at_level(logging.INFO, logger="app.jobs"), pytest.raises(slack_module.httpx.ConnectError):
+    with caplog.at_level(logging.INFO, logger="app.jobs"), pytest.raises(slack_module.SlackSendError):
         lambda_handler({}, None, ssm_client=FakeSSM())
     assert ALERT_DONE_MARK not in caplog.text
 
@@ -110,8 +110,10 @@ def test_lambda_sets_root_log_level_to_info(lambda_env, posts):
         root.setLevel(before)
 
 
-@pytest.fixture
-def local_webhook():
+SECRET_TOKEN = "notARealSecretToken123"
+
+
+def _serve_webhook(status: int):
     """실제 httpx 호출을 받는 로컬 HTTP 서버(네트워크 밖으로 나가지 않음). 경로에 비밀처럼 보이는 조각을 넣는다."""
     import http.server
     import threading
@@ -122,7 +124,7 @@ def local_webhook():
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
             received.append(self.path)
-            self.send_response(200)
+            self.send_response(status)
             self.end_headers()
 
         def log_message(self, *args):
@@ -131,12 +133,23 @@ def local_webhook():
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    secret_path = "/services/T000FAKE/B000FAKE/notARealSecretToken123"
+    secret_path = f"/services/T000FAKE/B000FAKE/{SECRET_TOKEN}"
     try:
         yield f"http://127.0.0.1:{server.server_port}{secret_path}", secret_path, received
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.fixture
+def local_webhook():
+    yield from _serve_webhook(200)
+
+
+@pytest.fixture
+def rejecting_webhook():
+    """Slack 이 웹훅을 거절할 때(폐기 · 채널 보관 등)처럼 404 를 돌려준다."""
+    yield from _serve_webhook(404)
 
 
 @pytest.fixture(autouse=True)
@@ -159,7 +172,33 @@ def test_webhook_url_is_not_logged_on_real_httpx_call(lambda_env, local_webhook,
     assert received == [secret_path]  # 실제로 한 번 보냈다
     assert result["notified"] is True
     assert ALERT_DONE_MARK in caplog.text
-    assert secret_path not in caplog.text and "notARealSecretToken123" not in caplog.text
+    assert secret_path not in caplog.text and SECRET_TOKEN not in caplog.text
+
+
+def test_slack_error_response_message_has_no_webhook_url(rejecting_webhook):
+    """httpx 의 HTTPStatusError 메시지에는 URL 전체가 들어간다 — SlackSendError 는 종류 · 상태 코드만."""
+    import traceback
+
+    url, secret_path, received = rejecting_webhook
+    with pytest.raises(slack_module.SlackSendError) as exc_info:
+        slack_module.SlackNotifier(url).send("x")
+    assert received == [secret_path]
+    assert str(exc_info.value) == "Slack 전송 실패(HTTPStatusError, status=404)"
+    shown = "".join(traceback.format_exception(exc_info.value))  # 런타임이 남기는 모양(연결된 원래 예외 포함 여부)
+    assert SECRET_TOKEN not in shown and "/services/" not in shown
+
+
+def test_lambda_with_rejected_webhook_fails_without_url_anywhere(lambda_env, rejecting_webhook, caplog):
+    import traceback
+
+    url, _, received = rejecting_webhook
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(Exception) as exc_info:
+        lambda_handler({}, None, ssm_client=FakeSSM(value=url))
+    assert len(received) == 1
+    assert ALERT_DONE_MARK not in caplog.text  # 실패 알람이 울린다
+    shown = "".join(traceback.format_exception(exc_info.value))
+    assert SECRET_TOKEN not in shown and SECRET_TOKEN not in caplog.text
 
 
 def test_done_mark_is_logged_even_when_nothing_to_send(monkeypatch, caplog):
