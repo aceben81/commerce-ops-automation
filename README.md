@@ -185,7 +185,7 @@ GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 ```
 
 - 한 달 예상 비용: AWS 는 무료 사용량 안이라 약 $0(배포 파일 S3 몇 센트 이하), Railway 는 기존 유료 계정 사용량에 더해짐.
-- 삭제: `aws cloudformation delete-stack --stack-name commerce-ops-daily` → SSM 파라미터 · 배포 버킷 비우기 → `commerce-ops-bootstrap` 스택 삭제, Railway 서비스 삭제.
+- 삭제: `aws cloudformation delete-stack --stack-name commerce-ops-daily` → **지워진 것을 확인한 뒤** SSM 파라미터 · 배포 버킷 비우기 → `commerce-ops-bootstrap` 스택 삭제, Railway 서비스 삭제(실패 처리는 절차 문서).
 - 절차 · 명령 전체: [docs/deploy.md](docs/deploy.md)
 
 ### AI 작업 방식

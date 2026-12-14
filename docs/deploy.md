@@ -131,15 +131,53 @@ aws cloudwatch describe-alarms --region ap-northeast-2 \
 
 ## 삭제(채용 절차가 끝나면)
 
-앱 스택 → 준비 스택 순서입니다(앱 스택 삭제에 준비 스택의 실행 역할을 씁니다).
+앱 스택 → 준비 스택 순서입니다. 앱 스택은 준비 스택의 CloudFormation 실행 역할로 지워지므로,
+**앱 스택이 완전히 지워진 것을 확인하기 전에는 준비 스택을 지우지 않습니다**(먼저 지우면 실행 역할이 사라져 앱 스택의 Lambda · 스케줄이 남을 수 있습니다).
+
+1. 앱 스택 지우기. `wait` 가 실패하면(`DELETE_FAILED`) 다음 단계로 가지 않습니다(`&&`).
 
 ```sh
-aws cloudformation delete-stack --region ap-northeast-2 --stack-name commerce-ops-daily
-aws cloudformation wait stack-delete-complete --region ap-northeast-2 --stack-name commerce-ops-daily
+aws cloudformation delete-stack --region ap-northeast-2 --stack-name commerce-ops-daily && \
+aws cloudformation wait stack-delete-complete --region ap-northeast-2 --stack-name commerce-ops-daily && \
+echo "APP_STACK_DELETED"
+```
+
+2. 확인: 아래 명령이 `does not exist` 오류를 내야 지워진 것입니다.
+
+```sh
+aws cloudformation describe-stacks --region ap-northeast-2 --stack-name commerce-ops-daily
+```
+
+`DELETE_FAILED` 이면 실패한 리소스와 이유를 봅니다.
+
+```sh
+aws cloudformation describe-stack-events --region ap-northeast-2 --stack-name commerce-ops-daily \
+  --query "StackEvents[?ResourceStatus=='DELETE_FAILED'].[LogicalResourceId,ResourceStatusReason]" --output table
+```
+
+- 권한 부족(`AccessDenied`)이면 그 동작을 준비 스택의 `CfnExecRole` 에 더해 준비 스택을 다시 배포한 뒤 1번을 다시 합니다.
+- 리소스를 콘솔 · CLI 로 이미 지웠거나 남겨도 되는 경우에만 `--retain-resources <LogicalResourceId>` 를 붙여 다시 지웁니다
+  (남긴 리소스는 직접 지웁니다).
+- 1번이 `APP_STACK_DELETED` 로 끝날 때까지 3번으로 가지 않습니다.
+
+3. 나머지 지우기
+
+```sh
 aws ssm delete-parameter --region ap-northeast-2 --name /commerce-ops/slack-webhook-url
 aws s3 rm "s3://<ArtifactBucketName>" --recursive
-aws cloudformation delete-stack --region ap-northeast-2 --stack-name commerce-ops-bootstrap
+aws cloudformation delete-stack --region ap-northeast-2 --stack-name commerce-ops-bootstrap && \
+aws cloudformation wait stack-delete-complete --region ap-northeast-2 --stack-name commerce-ops-bootstrap && \
+echo "BOOTSTRAP_STACK_DELETED"
 gh variable delete AWS_DEPLOY_ROLE_ARN && gh variable delete AWS_CFN_EXEC_ROLE_ARN && gh variable delete AWS_ARTIFACT_BUCKET && gh secret delete ALARM_EMAIL
+```
+
+4. 남은 것이 없는지 확인합니다(모두 빈 결과여야 합니다).
+
+```sh
+aws lambda list-functions --region ap-northeast-2 --query "Functions[?starts_with(FunctionName,'commerce-ops')].FunctionName"
+aws scheduler list-schedules --region ap-northeast-2 --name-prefix commerce-ops --query "Schedules[].Name"
+aws iam list-roles --path-prefix /commerce-ops/ --query "Roles[].RoleName"
+aws logs describe-log-groups --region ap-northeast-2 --log-group-name-prefix /aws/lambda/commerce-ops --query "logGroups[].logGroupName"
 ```
 
 Railway: 서비스 Settings → Danger → Delete Service. Slack 웹훅도 Slack 앱 설정에서 지웁니다.
