@@ -27,6 +27,10 @@
 - "됐다 · 통과"는 이번에 새로 돌린 명령의 마지막 줄이 있을 때만 쓴다. 보고 끝에 `검증: <명령> → <마지막 줄>`.
 - 작업은 docs/tasks/T-NNN 파일로 받고, feature/T-NNN 가지에서 PR로 올린다. main에 바로 커밋하지 않는다.
 - 사람이 PR에서 고친 커밋은 `review:` 접두어, Co-Authored-By 없이.
+- PR은 Draft로 올린다 → reviewer 에이전트(.claude/agents/reviewer.md)가 리뷰 코멘트를 남긴다 → 🔴가 0이고 판정이 "문제 없음"일 때만 Ready for review로 바꾼다.
+- 리뷰 지적을 고친 커밋은 보통 접두어(fix: 등) + 메시지 끝에 "(AI 리뷰 반영)". `review:` 접두어는 사람이 고친 커밋에만 쓴다.
+- 리뷰 코멘트는 지우거나 고치지 않는다. 다시 리뷰하면 새 코멘트를 남긴다.
+- 병합은 사람만 한다.
 
 ## 테스트 범위
 - 변경한 모듈의 테스트를 먼저 돌리고(`pytest tests/test_xxx.py -q`), 커밋 전에 전체 `pytest -q` 와 `ruff check . && ruff format --check .`.
