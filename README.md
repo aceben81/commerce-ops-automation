@@ -1,0 +1,139 @@
+# commerce-ops-automation
+
+**여러 판매채널 주문을 한곳에 모으고, 송장을 붙이고, 안 나간 주문·멈춘 배송·떨어져 가는 재고를 매일 아침 Slack으로 알려 주는 업무 자동화 데모입니다.**
+
+<!-- TODO: 실행 GIF (Slack 알림 화면 + Claude에게 "오늘 미출고 몇 건?" 묻는 장면) -->
+
+## 하는 일
+
+```
+주문 수집 ──→ 송장 매칭 ──→ 채널에 송장 등록 ──→ 배송 상태 확인
+(스마트스토어·쿠팡·엑셀)                              │
+                                                       ▼
+                           매일 아침 Slack 알림: 미출고 · 배송 지연 · 품절 임박 · 과재고 · 발주 추천
+```
+
+샘플 데이터로 하루치 작업을 돌리면 이런 알림이 나옵니다 (실제 출력):
+
+```
+*미출고 3건*
+• smartstore 2026000005 — 주문 후 26일
+• smartstore 2026000017 — 주문 후 18일
+• smartstore 2026000040 — 주문 후 6일
+*배송 지연 2건*
+• smartstore 2026000031 롯데택배 244049912883 — '집하' 4일째
+• smartstore 2026000034 한진택배 900593162298 — '집하' 4일째
+*품절 임박 1개 SKU*
+• SOFA-3S 3인 소파 — 재고 4, 입고예정 0, 추천 발주 6
+*과재고 1개 SKU*
+• MIRROR-L 전신 거울 — 재고 80, 최근 판매 없음
+*송장 매칭 확인 필요*
+• 주문 없음: smartstore:2026999999
+```
+
+## 현재 상태
+
+| 항목 | 상태 |
+|---|---|
+| 주문 수집 (채널 어댑터 · 엑셀 업로드) | 완료 · **판매채널은 mock** (실제 API 스키마 아님) |
+| 송장 매칭 · 채널 송장 등록 (재시도) | 완료 · 등록 대상은 mock |
+| 미출고 · 배송 지연 판정 | 완료 · 배송조회는 mock (실제 API 연결 예정) |
+| 품절 임박 · 과재고 · 발주 추천 | 완료 |
+| Slack 알림 | 완료 (웹훅 URL 없으면 콘솔 출력) |
+| MCP 서버 (읽기 전용 4개 도구) | 완료 |
+| MySQL · Alembic · GitHub Actions CI | 완료 |
+| AWS 배포 · 스케줄 실행 | 준비 중 |
+| Google Sheets 입출력 | 예정 |
+
+샘플 데이터의 이름·주문·상품은 모두 `scripts/make_sample_data.py` 가 만든 가짜 데이터입니다.
+
+---
+
+## 개발자용
+
+### 구성
+
+[docs/architecture.md](docs/architecture.md) 에 구성도와 판정 규칙 표가 있습니다.
+
+```
+app/
+  channels/   판매채널 어댑터 (base · smartstore_mock · coupang_mock · excel)
+  services/   orders(수집) · invoices(송장) · alerts(미출고·지연) · inventory(재고·발주) · report(알림 문장)
+  tracking/   배송조회 인터페이스와 mock
+  notify/     Slack 웹훅 · 콘솔
+  jobs.py     매일 실행 작업 (Lambda 진입점 포함)
+  api.py      FastAPI
+mcp_server/   MCP 서버
+migrations/   Alembic
+tests/        pytest
+```
+
+### 어댑터 구조
+
+채널마다 인증·응답 형식이 다르기 때문에 차이는 어댑터 안에 가두고, 나머지 코드는 공통 주문 형식(`CommonOrder`)만 다룹니다.
+
+```python
+class ChannelAdapter(ABC):
+    name: str
+
+    def fetch_orders(self, since: datetime) -> list[CommonOrder]: ...
+    def register_invoice(self, channel_order_id: str, carrier: str, tracking_no: str) -> None: ...
+```
+
+- 같은 주문을 여러 번 수집해도 `(channel, channel_order_id)` 기준으로 한 번만 저장
+- 이미 다른 송장이 붙은 주문은 덮어쓰지 않고 충돌로 알림
+- 송장 등록 실패는 재시도 가능 여부를 나눠 3회까지 재시도, 이후 사람에게 넘김
+
+새 채널 추가 절차는 [.claude/skills/add-channel-adapter](.claude/skills/add-channel-adapter/SKILL.md) 에 있습니다.
+
+### 실행
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install ".[dev]"
+
+# 샘플 데이터로 하루치 작업 (SQLite, 콘솔 출력)
+DEMO_NOW=2026-12-14T09:00:00 python -m app.jobs
+
+# API
+DEMO_NOW=2026-12-14T09:00:00 uvicorn app.api:app --reload   # http://127.0.0.1:8000/docs
+```
+
+MySQL로 실행:
+
+```bash
+cp .env.example .env        # MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD 입력
+docker compose up -d        # MySQL 8.4 + API (시작 시 alembic upgrade head)
+```
+
+Slack으로 받으려면 `.env` 에 `SLACK_WEBHOOK_URL` 을 넣습니다.
+
+### MCP 서버
+
+Claude Desktop · Claude Code에서 운영 데이터를 묻는 데 쓰는 **읽기 전용** 도구 4개입니다.
+
+| 도구 | 내용 |
+|---|---|
+| `unshipped_orders` | 미출고 주문 조회 |
+| `delayed_shipments` | 배송 지연 목록 |
+| `low_stock_products` | 품절 임박 상품 |
+| `reorder_suggestions` | 발주 추천 (계산만, 발주하지 않음) |
+
+`.mcp.json.example` 을 `.mcp.json` 으로 복사해서 씁니다. 접속 정보는 환경변수 참조만 들어 있습니다.
+
+### 테스트
+
+```bash
+pytest -q                               # 25개
+ruff check . && ruff format --check .
+```
+
+CI(GitHub Actions)는 lint, SQLite 테스트, MySQL 8.4 서비스에서 마이그레이션 적용·검사·하루치 작업·롤백을 돌립니다.
+
+### AI 작업 방식
+
+이 저장소는 Claude Code로 만들었고, AI가 지킬 규칙과 반복 작업 절차를 저장소에 같이 둡니다.
+
+- [CLAUDE.md](CLAUDE.md): 비밀정보·실제 데이터 금지, DB 변경 전 백업, 테스트 범위, 커밋 규칙
+- [.claude/skills/](.claude/skills/): 새 판매채널 어댑터 추가, 주문 데이터 검증
+- [docs/ai-review-log.md](docs/ai-review-log.md): AI가 만든 코드에서 찾아 고친 문제 기록
