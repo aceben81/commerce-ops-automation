@@ -47,22 +47,23 @@
 ## AI 보고
 - 한 것(실제 AWS · Railway 리소스는 만들지 않음 — 사람이 `docs/deploy.md` 대로 실행)
   - `app/jobs.py`: `lambda_handler` 가 `SLACK_WEBHOOK_PARAM` 이 있으면 SSM SecureString 에서 웹훅을 읽는다(boto3 지연 import, 값은 로그에 안 남김). 못 읽으면 예외로 실패.
-    `run_daily` 가 알림 단계를 마치면 `DAILY_ALERT_DONE notified=<bool>` 를 INFO 로그로 남긴다(보낼 것이 없는 날도). Lambda 기본 로그 수준(WARNING)을 INFO 로 올린다.
-  - `deploy/aws/template.yaml`(SAM): Lambda(python3.12 · 256MB · 60초 · 메모리 SQLite · `DEMO_NOW` 고정 · 초안 끔 · 데모 모드) · ScheduleV2(매일 09:00 Asia/Seoul) · 재시도 0(스케줄러 · Lambda 비동기) · 로그 그룹(14일) · 지표 필터 · 알람 1개(24시간 동안 완료 표시 1 미만, 데이터 없음도 알람) · SNS 메일(주소는 `NoEcho` 파라미터) · 실행 역할(자기 로그 쓰기 · 파라미터 1개 읽기만).
-  - `deploy/aws/github-oidc.yaml`(준비 스택, 한 번): GitHub OIDC 공급자(이미 있으면 끔) · 배포 역할(이 저장소 main 가지만 믿음, 변경 세트 · 배포 파일 올리기 · 실행 역할 넘기기만) · CloudFormation 실행 역할(이름이 `commerce-ops-*` 인 리소스만) · 배포 파일 버킷(비공개 · 30일 뒤 삭제).
+    `run_daily` 가 알림 단계를 마치면 `DAILY_ALERT_DONE notified=<bool>` 를 INFO 로그로 남긴다(보낼 것이 없는 날도). Lambda 기본 로그 수준(WARNING)을 INFO 로 올리되, httpx · httpcore 로거는 WARNING 으로 고정한다(요청 로그에 웹훅 URL 이 남지 않게 — PR 7 1차 리뷰).
+  - `deploy/aws/template.yaml`(SAM): Lambda(python3.12 · 256MB · 60초 · 메모리 SQLite · `DEMO_NOW` 고정 · 초안 끔 · 데모 모드) · ScheduleV2(매일 09:00 Asia/Seoul) · 재시도 0(스케줄러 · Lambda 비동기) · 로그 그룹(14일) · 지표 필터 · 알람 1개(1시간 단위로 26시간 연속 완료 표시 0, 데이터 없음도 알람) · SNS 메일(주소는 `NoEcho` 파라미터) · 실행 역할(자기 로그 쓰기 · 파라미터 1개 읽기만) · 스케줄러 역할(함수 호출만). 두 역할 모두 경로 `/commerce-ops/` + 권한 경계.
+  - `deploy/aws/github-oidc.yaml`(준비 스택, 한 번): GitHub OIDC 공급자(이미 있으면 끔) · 배포 역할(이 저장소 main 가지만 믿음, 변경 세트 · 배포 파일 올리기 · 실행 역할 넘기기만) · 앱 역할 권한 경계(`commerce-ops-app-role-boundary`: 자기 로그 · `/commerce-ops/*` 파라미터 읽기 · 함수 호출만) · CloudFormation 실행 역할(이름이 `commerce-ops-*` 인 리소스만, 역할은 경계를 단 `/commerce-ops/` 역할만 만들고 관리형 정책 붙이기 · 경계 바꾸기 권한 없음) · 배포 파일 버킷(비공개 · 30일 뒤 삭제).
   - `.github/workflows/deploy-aws.yml`: `workflow_dispatch` 만, main 가지만, OIDC 역할, `sam validate --lint` → build → deploy. 역할 ARN · 버킷은 저장소 변수, 메일은 저장소 비밀.
-  - `deploy/aws/stage.sh` · `requirements.txt`: Lambda 패키지에 `app/` · `sample_data/` 와 sqlalchemy · httpx · pydantic 만(저장소 루트를 통째로 올리면 비밀 파일 · `local.db` 가 들어갈 수 있어서).
+  - `deploy/aws/stage.sh` · `requirements.txt`: Lambda 패키지에 git 이 추적하는 `app/` · `sample_data/` 파일과 sqlalchemy · httpx · pydantic 만(`git ls-files` 기반 — 폴더째 복사하면 추적 안 하는 · 무시된 비밀 파일 · `local.db` 가 들어갈 수 있어서). 새 파일은 `git add` 해야 들어간다.
   - `railway.json`: Dockerfile 빌드, 시작 명령 = `/tmp/demo.db` 지우기 → `python -m app.jobs`(샘플 넣기, 웹훅 없으니 콘솔) → `uvicorn --port $PORT`, 상태 확인 `/health`. Dockerfile 은 고치지 않음.
   - `docs/deploy.md`(절차 · 명령 · 확인 · 비용 · 삭제), README 구성도 · 예상 비용 · 삭제 한 줄.
-- 시험: `tests/test_lambda_runtime.py` 7개(SSM 읽기 · 웹훅으로 전송 · 완료 표시 · 값 로그 안 남김 · 매번 새 메모리 DB · SSM/Slack 실패 시 표시 없음 · 보낼 것 없어도 표시 · 로그 수준), `tests/test_deploy_config.py` 17개(핸들러 · 데모 모드 환경변수 · 스케줄 · 재시도 0 · 제한 시간 · 알람과 코드 표시 일치 · 메일 파라미터 · IAM 와일드카드 동작 없음 · OIDC 신뢰 범위 · 버킷 · 워크플로 수동 · 장기 키 없음 · Lambda 패키지 · Railway 시작 명령 · IAM 설명 Latin-1).
+- 시험: `tests/test_lambda_runtime.py` 8개(SSM 읽기 · 웹훅으로 전송 · 완료 표시 · 값 로그 안 남김 · 실제 httpx 호출로 웹훅 URL 이 로그에 안 남음 · 매번 새 메모리 DB · SSM/Slack 실패 시 표시 없음 · 보낼 것 없어도 표시 · 로그 수준), `tests/test_deploy_config.py` 21개(핸들러 · 데모 모드 환경변수 · 스케줄 · 재시도 0 · 제한 시간 · 알람과 코드 표시 일치 · 알람 주기(1시간 × 26) · 메일 파라미터 · IAM 와일드카드 동작 없음 · 스케줄러 역할 · 역할 경로와 권한 경계 · 경계 범위 · 실행 역할은 경계 단 역할만 · OIDC 신뢰 범위 · 버킷 · 워크플로 수동 · 장기 키 없음 · Lambda 패키지 · stage.sh 를 임시 git 저장소에서 실제 실행 · Railway 시작 명령 · IAM 설명 Latin-1). 전체 313 passed, 2 skipped.
 - 직접 돌려 본 것
   - `stage.sh` 결과를 requirements 3개만 깐 새 venv 에서 실행: 알림 1건 · `DAILY_ALERT_DONE notified=True` · 초안 0 · 불러온 외부 패키지가 3개(와 그 의존성)뿐. 로컬 Python 은 3.13(Lambda 는 3.12).
-  - `cfn-lint`(1.63.0, ap-northeast-2)로 두 템플릿 검사: 처음에 IAM 역할 설명 한글 3곳이 E3031(Latin-1 만 허용) → 영어로 바꾼 뒤 오류 0. 시험 추가(ai-review-log 19번).
+  - `cfn-lint`(1.63.0, ap-northeast-2)로 두 템플릿 검사: 처음에 IAM 역할 설명 한글 3곳이 E3031(Latin-1 만 허용) → 영어로 바꾼 뒤 오류 0. 시험 추가(ai-review-log 19번). PR 7 1차 리뷰 반영 뒤 다시 돌려 오류 0.
+  - (PR 7 1차 리뷰 반영 뒤) 바뀐 `stage.sh` 로 실제 저장소를 모아 같은 새 venv 에서 다시 실행: 알림 1건 · 완료 표시 · 외부 패키지 3개뿐. 로컬 HTTP 서버로 httpx 실제 호출 시 고치기 전에는 `httpx HTTP Request: POST …/services/…` 처럼 URL 전체가 로그에 남는 것을 재현.
   - `railway.json` 시작 명령을 로컬에서(DB 경로만 임시 폴더로 바꿔) 실행: `/health` `{"ok":true}` · 미출고 목록 · `/ask` 데모 답 확인 후 종료.
 - 돌리지 않은 것: 실제 AWS 배포 · `sam build/deploy` · Railway 배포(사람이 함, AWS 계정 복구 중). `sam` CLI 가 로컬에 없어 `sam validate` 는 워크플로 · 절차에만 넣음.
 - 한계
   - CloudFormation 실행 역할 권한은 실제 계정에서 돌려 보지 않은 목록이다. `AccessDenied` 가 나면 이벤트에 나온 동작을 더해야 할 수 있다(절차에 적음).
-  - 알람은 24시간 주기라 실패를 알기까지 최대 하루 걸린다. 배포 직후에는 표시가 없어 ALARM 일 수 있다 → 절차에서 한 번 직접 실행.
+  - 알람은 26시간 연속 완료 표시가 없어야 울리므로 실패를 알기까지 최대 약 하루 걸린다. 배포 직후에는 데이터가 없어 ALARM 일 수 있다 → 절차에서 한 번 직접 실행.
   - SNS 메일 가격은 공식 페이지에서 읽히지 않아 확인하지 못했다.
   - 워크플로의 `aws-actions/setup-sam@v2` · `configure-aws-credentials@v4` 버전은 실행 전에 최신 주 버전을 확인해야 한다.
 
@@ -79,5 +80,6 @@
 - Lambda 에서 초안 끔(`OPS_MAX_DRAFTS=0`): 메모리 DB 라 저장해도 남지 않는다. `DEMO_NOW=2026-12-14T09:00:00` 고정(샘플이 이 날짜 기준, 매일 같은 내용).
 - 앱 스택 리소스는 CloudFormation 실행 역할이 만들고, GitHub 배포 역할은 변경 세트 · 배포 파일 · 역할 넘기기만 한다(배포 역할 권한을 작게).
 - 알람 메일은 저장소 비밀 `ALARM_EMAIL`(워크플로) 또는 로컬 배포 때 파라미터로만 넣는다 — "배포할 때만 입력" 결정을 이렇게 해석했다.
+- (PR 7 1차 리뷰 뒤, 사람 지시) 알람은 1시간 주기 26회 연속(공식 문서: 1시간 이상 주기는 평가 범위 최대 7일). 실행 역할의 역할 만들기는 경로 `/commerce-ops/` + 권한 경계 방식으로 제한.
 - Railway 는 `DATABASE_URL` · `DEMO_NOW` 를 시작 명령 기본값으로 두어 변수 설정 없이 돈다. 이미지가 `appuser` 라 `/app` 에 쓸 수 없어 `/tmp` 에 둔다.
 

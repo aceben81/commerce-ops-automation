@@ -81,7 +81,7 @@ gh workflow run deploy-aws.yml --ref main
 gh run watch
 ```
 
-로컬에서 직접 배포할 때(관리자 자격 증명):
+로컬에서 직접 배포할 때(관리자 자격 증명). `stage.sh` 는 git 이 추적하는 파일만 모으므로 새 파일은 먼저 `git add` 합니다:
 
 ```sh
 deploy/aws/stage.sh
