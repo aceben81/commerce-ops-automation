@@ -266,6 +266,23 @@ def test_anthropic_errors_become_llm_error(error, kind):
     assert e.value.kind == kind
 
 
+def test_anthropic_timeout_is_per_call_without_retry_and_becomes_timeout_error():
+    timeout_error = anthropic.APITimeoutError(request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
+    api = FakeMessages(error=timeout_error)
+    options = []
+
+    def with_options(**kw):
+        options.append(kw)
+        return SimpleNamespace(messages=api)
+
+    p = AnthropicProvider(client=SimpleNamespace(messages=None, with_options=with_options), clock=lambda: 0.0)
+    with pytest.raises(LLMError) as e:
+        p.complete(system="s", messages=[{"role": "user", "content": "q"}], timeout=4.5)
+    assert e.value.kind == "timeout"
+    assert options == [{"timeout": 4.5, "max_retries": 0}]
+    assert len(api.calls) == 1
+
+
 def test_anthropic_without_key_raises(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(LLMError) as e:

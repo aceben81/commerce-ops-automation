@@ -30,5 +30,6 @@ class BedrockProvider:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> LLMResult:
         raise LLMError("not_implemented", "Bedrock 공급자는 아직 구현하지 않았습니다(T-002: 틀만)")

@@ -73,6 +73,7 @@ class FakeProvider:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> LLMResult:
         last = messages[-1] if messages else {}
         last_blocks = _blocks(last.get("content"))
