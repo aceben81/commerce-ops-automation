@@ -14,8 +14,9 @@ Parameters:
   SlackWebhookParamName:
     Type: String
     Default: /commerce-ops/slack-webhook-url
-    AllowedPattern: "^/[A-Za-z0-9_./-]+$"
-    Description: Slack 웹훅 URL 이 든 SSM Parameter Store SecureString 의 이름(값은 사람이 미리 만든다).
+    # 권한 경계(준비 스택)가 /commerce-ops/* 파라미터만 읽게 허용하므로 이름도 그 안으로만 받는다
+    AllowedPattern: "^/commerce-ops/[A-Za-z0-9_./-]+$"
+    Description: Slack 웹훅 URL 이 든 SSM Parameter Store SecureString 의 이름(/commerce-ops/ 아래, 값은 사람이 미리 만든다).
 
 Resources:
   DailyJobLogGroup:

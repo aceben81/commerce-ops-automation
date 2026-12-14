@@ -187,6 +187,18 @@ def test_boundary_covers_app_roles_and_nothing_more(template):
     assert used <= allowed
 
 
+def test_webhook_param_name_pattern_stays_inside_boundary(template):
+    """파라미터 이름 규칙이 경계가 읽게 허용하는 경로(/commerce-ops/*)보다 넓으면, 배포는 되고 실행마다 AccessDenied 가 난다."""
+    p = template["Parameters"]["SlackWebhookParamName"]
+    pattern = re.compile(p["AllowedPattern"])
+    assert pattern.fullmatch(p["Default"])
+    for bad in ["/other/slack-webhook-url", "/commerce-opsx/a", "/commerce-ops/", "commerce-ops/a", "/"]:
+        assert not pattern.fullmatch(bad), bad
+    boundary = _cfn(BOOTSTRAP)["Resources"]["AppRoleBoundary"]["Properties"]["PolicyDocument"]["Statement"]
+    (read,) = [s for s in boundary if "ssm:GetParameter" in _actions(s)]
+    assert read["Resource"]["Fn::Sub"].endswith(":parameter/commerce-ops/*")
+
+
 def test_cfn_exec_role_can_only_create_roles_with_boundary():
     doc = _cfn(BOOTSTRAP)
     statements = _role_statements(doc["Resources"]["CfnExecRole"])
