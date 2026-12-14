@@ -1,0 +1,26 @@
+# 로컬 MySQL + API. 비밀번호는 .env 에서 읽는다(.env.example 복사 후 값 입력).
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: commerce_ops
+      MYSQL_USER: app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?.env에 MYSQL_PASSWORD를 넣어 주세요}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env에 MYSQL_ROOT_PASSWORD를 넣어 주세요}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    ports: ["127.0.0.1:3306:3306"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: mysql+pymysql://app:${MYSQL_PASSWORD}@db:3306/commerce_ops?charset=utf8mb4
+      DEMO_NOW: ${DEMO_NOW:-2026-12-14T09:00:00}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      # CI 안에서만 뜨고 사라지는 테스트용 DB. 아래 비밀번호는 실제 환경에서 쓰지 않는 고정값이다.
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: commerce_ops
+          MYSQL_USER: app
+          MYSQL_PASSWORD: ci-only-password
+          MYSQL_ROOT_PASSWORD: ci-only-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install ".[dev]"
+      - name: Lint
+        run: ruff check . && ruff format --check .
+      - name: Unit tests (SQLite)
+        run: pytest -q
+      - name: Migrations and daily job on MySQL
+        env:
+          DATABASE_URL: mysql+pymysql://app:ci-only-password@127.0.0.1:3306/commerce_ops?charset=utf8mb4
+          DEMO_NOW: "2026-12-14T09:00:00"
+        run: |
+          alembic upgrade head
+          alembic check
+          python -m app.jobs
+          alembic downgrade base
