@@ -131,6 +131,13 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **어떻게 고쳤나**: push 전에 `ruff format` 후 그 커밋에 합침(amend, 최종 `64914f4`). 원격에는 포맷 오류가 올라가지 않았다
 - **재발 방지**: 커밋 전 검사는 파이프 없이 `scripts/check.sh` 로 돌리고 마지막 줄(`CHECK_PASS`)을 확인한다(2026-12-14 사람 지시)
 
+### 19. IAM 역할 설명에 한글을 넣음 (T-007)
+- **무엇이 틀렸나**: `deploy/aws/template.yaml` · `github-oidc.yaml` 의 IAM 역할 `Description` 3곳을 한글로 썼다. IAM 역할 설명은 Latin-1 문자만 받아 실제 배포 때 실패했을 것이다
+- **어떻게 찾았나**: **AI 자체 점검** — 커밋 전 `cfn-lint --regions ap-northeast-2` 가 E3031 로 잡음
+- **어떻게 고쳤나**: 세 설명을 영어로 바꿈(한글 설명은 YAML 주석으로). cfn-lint 오류 0 확인
+- **재발 방지**: `tests/test_deploy_config.py:test_iam_role_descriptions_are_latin1`(cfn-lint 는 CI 에 없어서 시험으로 둠)
+- **근거**: 커밋 `ed0d50f`(T-007, 고친 뒤 상태로 처음 커밋)
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): fifty2nd judge·auto 구조에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->
