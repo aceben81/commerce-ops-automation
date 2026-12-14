@@ -2,9 +2,11 @@
 
 from dataclasses import asdict
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.models import Order
 from app.services.alerts import find_delayed, find_unshipped
 from app.services.inventory import stock_report
 
@@ -38,3 +40,29 @@ def reorder_suggestions(session: Session, settings: Settings, now) -> list[dict]
         for s in stock_report(session, now, settings.sales_window_days, settings.safety_days, settings.overstock_days)
         if s.reorder_qty > 0
     ]
+
+
+def find_order(session: Session, channel: str, channel_order_id: str) -> dict | None:
+    """채널 + 채널 주문번호로 주문 한 건. 없으면 None. 우편번호는 내보내지 않는다(조회에 필요 없음)."""
+    order = session.scalars(
+        select(Order).where(Order.channel == channel, Order.channel_order_id == channel_order_id)
+    ).one_or_none()
+    if order is None:
+        return None
+    s = order.shipment
+    return {
+        "channel": order.channel,
+        "channel_order_id": order.channel_order_id,
+        "ordered_at": order.ordered_at.isoformat(),
+        "status": order.status,
+        "recipient_name": order.recipient_name,
+        "items": [{"sku": i.sku, "quantity": i.quantity} for i in order.items],
+        "shipment": None
+        if s is None
+        else {
+            "carrier": s.carrier,
+            "tracking_no": s.tracking_no,
+            "last_status": s.last_status,
+            "last_status_at": s.last_status_at.isoformat() if s.last_status_at else None,
+        },
+    }
