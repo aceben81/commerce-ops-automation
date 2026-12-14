@@ -307,10 +307,39 @@ def test_lambda_requirements_are_runtime_only():
     assert names == {"sqlalchemy", "httpx", "pydantic"}  # 데모 모드라 anthropic 없음
 
 
-def test_stage_script_copies_only_app_and_sample_data():
-    text = (ROOT / "deploy/aws/stage.sh").read_text(encoding="utf-8")
-    (cp_line,) = [line for line in text.splitlines() if line.startswith("cp -R ")]
-    assert cp_line.split()[2:-1] == ["app", "sample_data"]  # .env · local.db 가 패키지에 들어가지 않게
+def test_stage_script_copies_only_tracked_app_and_sample_data(tmp_path):
+    """임시 git 저장소에서 stage.sh 를 실제로 돌린다: 추적하는 app/ · sample_data/ 파일만, 추적 안 하는 · 무시된 파일은 빠진다."""
+    import shutil
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "deploy/aws").mkdir(parents=True)
+    shutil.copy(ROOT / "deploy/aws/stage.sh", repo / "deploy/aws/stage.sh")
+    shutil.copy(LAMBDA_REQUIREMENTS, repo / "deploy/aws/requirements.txt")
+    files = {
+        "app/__init__.py": "",
+        "app/jobs.py": "x = 1\n",
+        "sample_data/products.json": "[]\n",
+        "tests/test_x.py": "",  # 추적하지만 app · sample_data 밖
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    (repo / ".gitignore").write_text("*.db\nsecret.txt\n", encoding="utf-8")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+    # 커밋 뒤에 생긴 파일: 무시된 것 · 추적하지 않는 것
+    (repo / "app/local.db").write_text("db", encoding="utf-8")
+    (repo / "app/secret.txt").write_text("fake", encoding="utf-8")
+    (repo / "app/untracked.py").write_text("", encoding="utf-8")
+    (repo / "sample_data/scratch.json").write_text("{}", encoding="utf-8")
+
+    subprocess.run(["bash", "deploy/aws/stage.sh"], cwd=repo, check=True, capture_output=True)
+    out = repo / ".aws-build/src"
+    staged = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
+    assert staged == ["app/__init__.py", "app/jobs.py", "requirements.txt", "sample_data/products.json"]
     assert ".aws-build/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
 
 
