@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -416,3 +417,111 @@ def test_refusal_is_logged_as_refusal(caplog):
     with caplog.at_level("WARNING", logger="app.services.ops_llm"):
         assert ask_text(llm, system="s", payload={"task": "x"}, timeout=1) is None
     assert "거절" in caplog.text
+
+
+# ---------- 순서(요약 → 알림 → 초안) · 요약 예산 ----------
+
+
+class RecordingNotifier(ConsoleNotifier):
+    def __init__(self, events: list[str]):
+        super().__init__()
+        self.events = events
+
+    def send(self, text: str) -> None:
+        self.events.append("send")
+        super().send(text)
+
+
+class RecordingProvider(LiveLikeProvider):
+    def __init__(self, events: list[str], **kwargs):
+        super().__init__(**kwargs)
+        self.events = events
+
+    def complete(self, **kwargs):
+        content = kwargs["messages"][-1]["content"]
+        self.events.append("notice" if '"task": "delay_notice"' in content else "summary")
+        return super().complete(**kwargs)
+
+
+def _run_with(session, llm, settings, notifier):
+    rows = read_invoices_csv(SAMPLE / "invoices.csv")
+    return run_daily(session, demo_adapters(), demo_tracking(), notifier, settings, NOW, invoice_rows=rows, llm=llm)
+
+
+def test_summary_then_alert_then_drafts():
+    s = _fresh_session()
+    events: list[str] = []
+    llm = RecordingProvider(events, summary="미출고 3건입니다.")
+    result = _run_with(s, llm, SETTINGS, RecordingNotifier(events))
+    assert result["notice_drafts_created"] >= 1
+    assert events[0] == "summary"
+    assert events[1] == "send"
+    assert events[2:] and set(events[2:]) == {"notice"}  # 초안은 모두 알림 뒤
+
+
+def test_settings_reads_summary_budget(monkeypatch):
+    assert Settings().ops_summary_budget_s == 30
+    monkeypatch.setenv("OPS_SUMMARY_BUDGET_S", "7.5")
+    assert Settings().ops_summary_budget_s == 7.5
+
+
+@pytest.mark.parametrize(
+    ("per_call", "budget", "expected"),
+    [(20, 30, 20), (20, 5, 5), (20, 20, 20), (40, 30, 30)],
+)
+def test_summary_call_timeout_stays_within_budget(per_call, budget, expected):
+    s = _fresh_session()
+    settings = replace(SETTINGS, ops_llm_timeout_s=per_call, ops_summary_budget_s=budget)
+    llm = LiveLikeProvider(summary="미출고 3건입니다.")
+    result = _run_with(s, llm, settings, ConsoleNotifier())
+    summary_calls = [c for c in llm.calls if '"task": "delay_notice"' not in c["messages"][-1]["content"]]
+    assert [c["timeout"] for c in summary_calls] == [expected]
+    assert result["summary"] is True
+    notice_calls = [c for c in llm.calls if '"task": "delay_notice"' in c["messages"][-1]["content"]]
+    assert notice_calls and all(c["timeout"] == per_call for c in notice_calls)  # 초안은 예산과 상관없이 호출당 상한
+
+
+@pytest.mark.parametrize("budget", [0, -1])
+def test_no_summary_budget_skips_summary_but_sends_alert(budget):
+    s = _fresh_session()
+    events: list[str] = []
+    llm = RecordingProvider(events, summary="미출고 3건입니다.")
+    notifier = RecordingNotifier(events)
+    result = _run_with(s, llm, replace(SETTINGS, ops_summary_budget_s=budget), notifier)
+    assert "summary" not in events
+    assert notifier.sent == [_baseline_message()]
+    assert result["summary"] is False
+
+
+@pytest.mark.parametrize("where", ["create", "commit"])
+def test_draft_failure_does_not_affect_alert(monkeypatch, where, caplog):
+    s = _fresh_session()
+    llm = LiveLikeProvider(summary="미출고 3건입니다.")
+    if where == "create":
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("초안 만들기 실패")
+
+        monkeypatch.setattr("app.jobs.create_delay_drafts", boom)
+    else:
+        real_commit = s.commit
+        state = {"n": 0}
+
+        def commit_failing_for_drafts():
+            if any(isinstance(o, NoticeDraft) for o in s.new):
+                state["n"] += 1
+                raise RuntimeError("저장 실패")
+            real_commit()
+
+        monkeypatch.setattr(s, "commit", commit_failing_for_drafts)
+    notifier = ConsoleNotifier()
+    with caplog.at_level("WARNING", logger="app.jobs"):
+        result = _run_with(s, llm, SETTINGS, notifier)
+    assert len(notifier.sent) == 1 and notifier.sent[0].startswith("미출고 3건입니다.\n\n")
+    assert result["notified"] is True and result["summary"] is True
+    assert result["notice_drafts_created"] == 0
+    assert "알림은 이미 보냈다" in caplog.text
+    if where == "commit":
+        assert state["n"] == 1
+    monkeypatch.undo()
+    assert _drafts(s) == []  # 되돌려서 반쯤 저장된 초안이 없고, 세션도 계속 쓸 수 있다

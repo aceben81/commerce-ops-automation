@@ -173,6 +173,7 @@ python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROP
 | `SHOP_NAME` | `데모상점` | 초안의 쇼핑몰 이름 |
 | `OPS_LLM_TIMEOUT_S` | `20` | LLM 호출 한 번의 시간 상한(초) |
 | `OPS_MAX_DRAFTS` | `20` | 한 번 실행에 만들 초안 수 상한 |
+| `OPS_SUMMARY_BUDGET_S` | `30` | 요약 만들기 전체 예산(초). 알림은 요약 → 발송 → 초안 순서라 초안은 알림을 늦추지 않는다 |
 
 ### AI 작업 방식
 

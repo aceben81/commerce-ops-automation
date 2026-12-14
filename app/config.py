@@ -21,10 +21,11 @@ class Settings:
     assistant_timeout_s: float = field(default_factory=lambda: float(os.getenv("ASSISTANT_TIMEOUT_S", "30")))
     assistant_max_tokens: int = field(default_factory=lambda: int(os.getenv("ASSISTANT_MAX_TOKENS", "2048")))
     # 업무 자동화(T-005): 안내 초안의 쇼핑몰 이름(실제 회사명 대신 가짜 기본값)
-    # · LLM 호출 한 번의 초 · 한 번 실행에 만들 초안 수
+    # · LLM 호출 한 번의 초 · 한 번 실행에 만들 초안 수 · 요약 만들기 전체 예산(초, 알림을 이만큼만 늦춘다)
     shop_name: str = field(default_factory=lambda: os.getenv("SHOP_NAME", "데모상점"))
     ops_llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("OPS_LLM_TIMEOUT_S", "20")))
     ops_max_drafts: int = field(default_factory=lambda: int(os.getenv("OPS_MAX_DRAFTS", "20")))
+    ops_summary_budget_s: float = field(default_factory=lambda: float(os.getenv("OPS_SUMMARY_BUDGET_S", "30")))
 
 
 def get_settings() -> Settings:
