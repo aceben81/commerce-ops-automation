@@ -130,6 +130,26 @@ ruff check . && ruff format --check .
 
 CI(GitHub Actions)는 lint, SQLite 테스트, MySQL 8.4 서비스에서 마이그레이션 적용·검사·하루치 작업·롤백을 돌립니다.
 
+### 챗봇 평가(eval)
+
+[evals/questions.yaml](evals/questions.yaml) 의 질문 30개(단순 조회 15 · 두 도구 조합 8 · 답할 수 없는 질문 4 · 인젝션 3)를
+샘플 데이터 · 기준 시각 2026-12-14 09:00 에서 돌려, 고른 도구와 답 속 숫자 · 글자를 기대값과 비교합니다.
+
+```bash
+python scripts/eval.py          # eval 전용 가짜 응답기(네트워크 없음). CI 가 매번 돌리고 30/30 이 아니면 실패
+python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROPIC_API_KEY 가 둘 다 있어야 하고,
+                                # 예상 토큰 · 비용을 먼저 보여 준 뒤 y 를 입력해야 시작합니다
+```
+
+| 날짜 | 응답기 · 모델 | 결과 | 평균 지연 | 평균 토큰 |
+|---|---|---|---|---|
+| 2026-12-14 | eval 가짜 응답기 `eval-fake-v1` | 회귀 검사 통과 30/30 | 해당 없음 | 해당 없음 |
+| — | Anthropic `claude-sonnet-5-5` (`--live`) | 아직 안 돌림 (사람이 로컬에서 실행 예정) | — | — |
+
+가짜 응답기는 키워드로 도구를 고르고 도구 결과의 숫자로 답을 쓰는 결정적 대본이라, 이 결과는 모델 품질이 아니라
+루프 · 도구 · DB · 채점이 깨지지 않았는지 보는 회귀 검사입니다. 정확도(도구 선택 · 답)는 `--live` 결과에만 씁니다.
+원시 응답과 키는 저장하지 않고, 결과 표만 이 README 에 옮깁니다.
+
 ### AI 작업 방식
 
 이 저장소는 Claude Code로 만들었고, AI가 지킬 규칙과 반복 작업 절차를 저장소에 같이 둡니다.
