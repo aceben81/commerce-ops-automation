@@ -180,7 +180,7 @@ python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROP
 ```
 Railway : Dockerfile → API · /ask (데모 모드, 시작할 때 SQLite 를 샘플로 다시 만듦)
 AWS 서울: EventBridge Scheduler(매일 09:00 KST) → Lambda(샘플 · 데모 모드) → Slack
-          완료 표시가 하루 없으면 CloudWatch 알람 → SNS 메일 · 웹훅은 SSM SecureString
+          완료 표시가 26시간 연속 없으면 CloudWatch 알람 → SNS 메일 · 웹훅은 SSM SecureString
 GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 ```
 

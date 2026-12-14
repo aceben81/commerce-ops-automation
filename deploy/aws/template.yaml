@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >-
   commerce-ops-automation 매일 알림 작업(T-007). EventBridge Scheduler 가 매일 09:00(Asia/Seoul)에 Lambda 를 부르고,
-  Lambda 는 샘플 데이터로 계산해 Slack 으로 보낸다. 알림 완료 표시가 하루 동안 없으면 알람 → SNS 메일.
+  Lambda 는 샘플 데이터로 계산해 Slack 으로 보낸다. 알림 완료 표시가 26시간 연속 없으면 알람 → SNS 메일.
   리전 ap-northeast-2. 비밀값은 템플릿에 없다(Slack 웹훅은 SSM SecureString 이름만).
 
 Parameters:
@@ -116,18 +116,21 @@ Resources:
       Protocol: email
       Endpoint: !Ref AlarmEmail
 
-  # 작업 실패 알람 1개(T-007 결정). 기준은 "알림 전송까지 성공" — 하루 동안 완료 표시가 1 미만이면 울린다.
+  # 작업 실패 알람 1개(T-007 결정). 기준은 "알림 전송까지 성공" — 1시간 단위로 26시간 연속 완료 표시가 없으면 울린다.
   # 실행 실패 · 스케줄 미실행 · 알림 전 오류를 모두 잡는다. 표시가 없는 것(데이터 없음)도 실패로 본다.
+  # 24시간 한 주기로 두면 실행 시각(09:00 KST = 00:00 UTC)이 하루 경계와 겹쳐 매일 ALARM → OK 가 오갈 수 있어
+  # 1시간 주기로 나누고, 하루(24) + 여유 2시간 = 26 주기 모두 비었을 때만 울린다(1시간 이상 주기는 최대 7일까지 허용).
   DailyAlertMissingAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: commerce-ops-daily-alert-missing
-      AlarmDescription: 매일 알림 작업이 최근 24시간 동안 알림 단계를 마치지 못함(DAILY_ALERT_DONE 없음). 로그 그룹 /aws/lambda/commerce-ops-daily-job 확인.
+      AlarmDescription: 매일 알림 작업이 최근 26시간 동안 알림 단계를 마치지 못함(DAILY_ALERT_DONE 없음). 로그 그룹 /aws/lambda/commerce-ops-daily-job 확인.
       Namespace: CommerceOps
       MetricName: DailyAlertDone
       Statistic: Sum
-      Period: 86400
-      EvaluationPeriods: 1
+      Period: 3600
+      EvaluationPeriods: 26
+      DatapointsToAlarm: 26
       Threshold: 1
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching

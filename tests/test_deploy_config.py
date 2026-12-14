@@ -115,7 +115,11 @@ def test_one_alarm_on_alert_done_mark_missing_is_breaching(template):
     assert m["FilterPattern"] == f'"{ALERT_DONE_MARK}"'  # 코드가 남기는 표시와 같아야 한다
     t = m["MetricTransformations"][0]
     assert (a["Namespace"], a["MetricName"]) == (t["MetricNamespace"], t["MetricName"])
-    assert a["Statistic"] == "Sum" and a["Period"] == 86400 and a["EvaluationPeriods"] == 1
+    assert a["Statistic"] == "Sum" and a["Period"] == 3600  # 1시간 단위 — 하루 경계(00:00 UTC = 실행 시각)에 걸리지 않게
+    # 26시간(하루 + 여유 2시간) 연속 비었을 때만: 하루 한 번 실행이 제때 되면 울리지 않고, 하루를 건너뛰면 울린다
+    assert a["EvaluationPeriods"] == a["DatapointsToAlarm"] == 26
+    assert 24 < a["Period"] * a["EvaluationPeriods"] / 3600 <= 48
+    assert a["Period"] * a["EvaluationPeriods"] <= 7 * 86400  # 1시간 이상 주기의 평가 범위 상한(7일)
     assert a["ComparisonOperator"] == "LessThanThreshold" and a["Threshold"] == 1
     assert a["TreatMissingData"] == "breaching"  # 실행이 아예 없던 날도 알람
     assert a["AlarmActions"] == [{"Ref": "AlertTopic"}]
