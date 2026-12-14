@@ -12,6 +12,12 @@
 - **T-005 PR부터** 적용한다.
 - 이 흐름은 사람 검토를 대신하지 않는다. AI 리뷰 코멘트는 "AI 자체 점검"으로, 사람이 찾은 것은 "사람 검토"로 구분해 기록한다.
 
+## 결정(사람, 2026-12-14 — 계획 승인 때)
+- CLAUDE.md "작업 방식"에 더할 네 줄은 계획 보고의 제안 문구 그대로.
+- reviewer 훅 허용 목록에 `pytest` 와 `scripts/check.sh` 를 더한다(🔴 재현용). 시험에도 반영.
+- ai-review-log 의 "AI 제안 0.9"(T-004)와 "서버 측 fallback 권장"(T-002) 두 건은 사람이 2026-12-14 Code 창 계획 보고에서 직접 확인했다 → 근거를 "사람 확인"으로 적는다.
+- Draft PR → reviewer 리뷰까지 돌린 뒤, Ready로 바꾸기 전에 다시 확인받는다.
+
 ## 먼저 찾은 것(앱, main 18938d6 기준)
 - 있음: `.claude/skills/review-ai-diff/SKILL.md`(체크리스트 8개 · 🔴재현됨/🟡의심/🟢확인함), `.github/pull_request_template.md`(무엇을 · AI가 만든 범위 · 사람이 확인한 것 · 사람이 고친 것 · check 마지막 줄), `.claude/settings.json` · `.claude/hooks/`, CLAUDE.md "작업 방식" 절, `docs/ai-review-log.md` 5건(모두 AI 자체 점검 · 테스트).
 - 없음: `.claude/agents/`, Draft PR · 리뷰 단계 규칙, PR 1~4의 사람 결정 기록(작업 파일의 결정(사람) · AI가 정한 것에는 흩어져 있음).
@@ -60,7 +66,7 @@
 - ai-review-log 새 항목마다 근거(PR · 커밋) 있음
 
 ## 사람이 정할 것
-- [ ] CLAUDE.md에 더할 흐름 문구(계획 보고 때 확인)
+- [x] CLAUDE.md에 더할 흐름 문구(계획 보고 때 확인) → 제안 문구 그대로
 
 ## AI 보고
 
