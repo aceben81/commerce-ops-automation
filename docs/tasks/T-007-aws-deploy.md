@@ -1,7 +1,7 @@
 # T-007 배포 — Railway 웹 서버 + AWS 매일 알림 작업
 
 - 받는 곳: Claude Code(코드 · 설정) · 사람(AWS 계정 작업)
-- 상태: 대기 — T-005 병합 뒤, T-006 전
+- 상태: 구현 중 — 계획 승인(2026-12-14). 실제 AWS · Railway 리소스는 사람이 나중에 만든다(AWS 계정 복구 중)
 - 가지: feature/T-007-aws-deploy → PR
 - 만든 곳: Claude 앱(기획) · 2026-12-14 — HANDOFF 3번 기능 5, plan.md에 없던 항목
 
@@ -18,6 +18,9 @@
 - AWS는 **매일 알림 작업만** Lambda + EventBridge Scheduler(무료 사용량 범위 목표).
 - 리전은 ap-northeast-2(서울).
 - 채용 절차가 끝날 때까지 켜 두고, 그 뒤 삭제한다. README에 삭제 방법을 적는다.
+- (계획 승인 때) 작업 실패 알람은 SNS 메일로 받는다. 메일 주소는 배포할 때만 입력한다(저장소에 넣지 않음).
+- (계획 승인 때) Lambda 의 LLM 은 데모 모드(키 없음).
+- (계획 승인 때) Railway 는 이미 쓰는 유료 계정에 서비스로 추가한다(잠듦 없음). 자동 배포는 main 브랜치에만 켠다.
 
 ## 먼저 찾은 것(앱)
 - `app/jobs.py`에 `lambda_handler`가 있다. 시간은 `Asia/Seoul` 기준(`current_time()`), `DEMO_NOW`로 고정 가능.
