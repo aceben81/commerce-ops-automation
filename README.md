@@ -46,7 +46,7 @@
 | MCP 서버 (읽기 전용 4개 도구) | 완료 |
 | 알림 맨 위 한 단락 요약 · 배송 지연 안내 초안 (LLM) | 완료 · 키 없으면 데모 모드 · **초안은 저장만, 발송 기능 없음** |
 | MySQL · Alembic · GitHub Actions CI | 완료 |
-| AWS 배포 · 스케줄 실행 | 준비 중 |
+| AWS 배포 · 스케줄 실행 (Lambda + EventBridge Scheduler) · Railway 웹 서버 | 설정 · 절차 준비 완료 · **실제 배포 전** ([배포 절차](docs/deploy.md)) |
 | Google Sheets 입출력 | 예정 |
 
 샘플 데이터의 이름·주문·상품은 모두 `scripts/make_sample_data.py` 가 만든 가짜 데이터입니다.
@@ -174,6 +174,19 @@ python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROP
 | `OPS_LLM_TIMEOUT_S` | `20` | LLM 호출 한 번의 시간 상한(초) |
 | `OPS_MAX_DRAFTS` | `20` | 한 번 실행에 만들 초안 수 상한 |
 | `OPS_SUMMARY_BUDGET_S` | `30` | 요약 만들기 전체 예산(초). 알림은 요약 → 발송 → 초안 순서라 초안은 알림을 늦추지 않는다 |
+
+### 배포(Railway 웹 서버 · AWS 매일 알림 작업)
+
+```
+Railway : Dockerfile → API · /ask (데모 모드, 시작할 때 SQLite 를 샘플로 다시 만듦)
+AWS 서울: EventBridge Scheduler(매일 09:00 KST) → Lambda(샘플 · 데모 모드) → Slack
+          완료 표시가 하루 없으면 CloudWatch 알람 → SNS 메일 · 웹훅은 SSM SecureString
+GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
+```
+
+- 한 달 예상 비용: AWS 는 무료 사용량 안이라 약 $0(배포 파일 S3 몇 센트 이하), Railway 는 기존 유료 계정 사용량에 더해짐.
+- 삭제: `aws cloudformation delete-stack --stack-name commerce-ops-daily` → SSM 파라미터 · 배포 버킷 비우기 → `commerce-ops-bootstrap` 스택 삭제, Railway 서비스 삭제.
+- 절차 · 명령 전체: [docs/deploy.md](docs/deploy.md)
 
 ### AI 작업 방식
 
