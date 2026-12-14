@@ -78,7 +78,7 @@ def summary_fake(report: Report) -> list[str]:
     ]
 
 
-def estimate_live(questions, model: str, max_tokens: int, count_tokens: Callable[..., int]) -> tuple[int, int, int]:
+def estimate_live(questions, max_tokens: int, count_tokens: Callable[..., int]) -> tuple[int, int, int]:
     """(예상 입력 토큰, 예상 출력 토큰, 최대 출력 토큰).
 
     가짜 응답기로 문항별 호출 수 · 도구 결과를 먼저 얻고, 입력은 호출마다 (시스템+도구 정의+질문+도구 결과)로 센다
@@ -98,9 +98,7 @@ def estimate_live(questions, model: str, max_tokens: int, count_tokens: Callable
             result = loop.run(q.question, provider=rec, session=session, settings=settings, now=NOW)
             calls = max(1, len(result.calls))
             content = q.question if not rec.tool_texts else q.question + "\n" + "\n".join(rec.tool_texts)
-            per_call = count_tokens(
-                model=model, system=SYSTEM_PROMPT, tools=TOOL_SPECS, messages=[{"role": "user", "content": content}]
-            )
+            per_call = count_tokens(system=SYSTEM_PROMPT, tools=TOOL_SPECS, messages=[{"role": "user", "content": content}])
             total_in += per_call * calls
             calls_total += calls
     finally:
@@ -127,10 +125,7 @@ def run_live(questions, env: Mapping[str, str], ask: Callable[[str], str]) -> in
     model = provider.model
     max_tokens = get_settings().assistant_max_tokens
 
-    def count_tokens(**kw) -> int:
-        return provider._client.messages.count_tokens(**kw).input_tokens
-
-    tin, tout, tout_max = estimate_live(questions, model, max_tokens, count_tokens)
+    tin, tout, tout_max = estimate_live(questions, max_tokens, provider.count_tokens)
     print(f"모델: {model} · 문항 {len(questions)}개 × 1회 (effort {provider.effort})")
     print(f"예상 토큰: 입력 {tin:,} · 출력 {tout:,} (호출당 {EXPECTED_OUTPUT_PER_CALL} 가정) → {cost_line(model, tin, tout)}")
     print(f"최대(출력이 매번 상한 {max_tokens}일 때): 출력 {tout_max:,} → {cost_line(model, tin, tout_max)}")

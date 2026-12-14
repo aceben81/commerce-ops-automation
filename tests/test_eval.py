@@ -182,16 +182,14 @@ def test_live_refuses_without_provider_and_key(env, monkeypatch, capsys):
     assert len(lines) == 1 and lines[0].startswith("--live 실행 안 함:")
 
 
-class _NoCallMessages:
-    def create(self, **kw):
-        raise AssertionError("확인 전에 API 를 부르면 안 된다")
-
-
 class _StubLiveProvider:
     name, mode, model, effort = "anthropic", "live", "claude-sonnet-5-5", "low"
 
-    def __init__(self):
-        self._client = type("C", (), {"messages": _NoCallMessages()})()
+    def complete(self, **kw):
+        raise AssertionError("확인 전에 API 를 부르면 안 된다")
+
+    def count_tokens(self, **kw):
+        return 0
 
 
 @pytest.mark.parametrize("answer", ["", "n", "no"])
