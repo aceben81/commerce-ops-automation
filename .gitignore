@@ -9,6 +9,7 @@ __pycache__/
 .ruff_cache/
 .aws-sam/
 dist/
+build/
 *.egg-info/
 .mcp.json
 !.mcp.json.example
