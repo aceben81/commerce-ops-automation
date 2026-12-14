@@ -1,5 +1,6 @@
 """매일 실행하는 작업. 로컬에서는 `python -m app.jobs`, AWS에서는 lambda_handler로 실행한다."""
 
+import logging
 import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -7,14 +8,21 @@ from zoneinfo import ZoneInfo
 from app.channels.base import ChannelAdapter
 from app.config import Settings, get_settings
 from app.db import Base, make_engine, make_session_factory
+from app.llm import LLMProvider, get_provider
+from app.llm.fake_provider import FakeProvider
+from app.llm.ops_fake_provider import OpsFakeProvider
 from app.notify.base import ConsoleNotifier, Notifier
 from app.notify.slack import SlackNotifier
 from app.services.alerts import find_delayed, find_unshipped, refresh_tracking
+from app.services.daily_summary import make_daily_summary, summary_numbers
 from app.services.inventory import stock_report
 from app.services.invoices import InvoiceRow, match_invoices, read_invoices_csv, register_pending_invoices
+from app.services.notice_drafts import DraftRunResult, create_delay_drafts
 from app.services.orders import ingest_orders
 from app.services.report import build_daily_message
 from app.tracking.base import TrackingClient
+
+logger = logging.getLogger(__name__)
 
 
 def run_daily(
@@ -25,7 +33,9 @@ def run_daily(
     settings: Settings,
     now: datetime,
     invoice_rows: list[InvoiceRow] | None = None,
+    llm: LLMProvider | None = None,
 ) -> dict:
+    """llm 이 있으면 알림 맨 위 요약 · 배송 지연 안내 초안(승인 대기)을 더한다. LLM 이 실패해도 알림은 그대로 나간다."""
     since = now - timedelta(days=settings.sales_window_days)
     ingested = {name: ingest_orders(session, a.fetch_orders(since)).created for name, a in adapters.items()}
     matched = match_invoices(session, invoice_rows, now) if invoice_rows else None
@@ -41,6 +51,30 @@ def run_daily(
         lines = [f"• 주문 없음: {x}" for x in matched.unknown_orders] + [f"• 송장 충돌: {x}" for x in matched.conflicts]
         sections.append("*송장 매칭 확인 필요*\n" + "\n".join(lines))
     msg = "\n".join(s for s in sections if s)
+    summary = None
+    drafts = DraftRunResult()
+    if llm is not None:
+        drafts = create_delay_drafts(
+            session,
+            llm,
+            delayed,
+            now,
+            shop_name=settings.shop_name,
+            timeout=settings.ops_llm_timeout_s,
+            limit=settings.ops_max_drafts,
+        )
+        if msg:
+            numbers = summary_numbers(
+                unshipped,
+                delayed,
+                stock,
+                register_failed=len(reg.gave_up),
+                unknown_orders=len(matched.unknown_orders) if matched else 0,
+                invoice_conflicts=len(matched.conflicts) if matched else 0,
+            )
+            summary = make_daily_summary(llm, numbers, settings.ops_llm_timeout_s)
+    if summary:
+        msg = f"{summary}\n\n{msg}"
     if msg:
         notifier.send(msg)
     return {
@@ -52,7 +86,20 @@ def run_daily(
         "stockout_soon": sum(s.stockout_soon for s in stock),
         "overstock": sum(s.overstock for s in stock),
         "notified": bool(msg),
+        "summary": bool(summary),
+        "notice_drafts_created": drafts.created,
     }
+
+
+def ops_provider() -> LLMProvider | None:
+    """업무 자동화용 공급자. get_provider() 그대로 쓰되, 키가 없어 챗봇용 가짜 응답기가 오면 업무용 가짜 응답기로 바꾼다.
+    LLM_PROVIDER 값이 잘못됐으면 None — 알림이 LLM 설정 때문에 멈추지 않게 요약 · 초안 없이 돈다(로그에 오류로 남긴다)."""
+    try:
+        provider = get_provider()
+    except ValueError as e:
+        logger.error("업무 자동화 LLM 끔 — %s", e)
+        return None
+    return OpsFakeProvider() if isinstance(provider, FakeProvider) else provider
 
 
 def build_demo_runtime(settings: Settings):
@@ -91,6 +138,7 @@ def lambda_handler(event, context):  # AWS Lambda 진입점 (EventBridge 스케�
             settings,
             current_time(),
             invoice_rows=read_invoices_csv(SAMPLE / "invoices.csv"),
+            llm=ops_provider(),
         )
     finally:
         session.close()
