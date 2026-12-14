@@ -34,7 +34,7 @@ StopKind = Literal["answered", "tool_limit", "time_limit", "max_tokens", "refusa
 class Limits:
     max_tool_calls: int = 6
     timeout_s: float = 30.0
-    max_tokens: int = 8192
+    max_tokens: int = 2048
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Limits:

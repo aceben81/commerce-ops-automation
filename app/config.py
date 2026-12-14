@@ -19,7 +19,7 @@ class Settings:
     # 운영 질문 챗봇 상한: 한 질문에 도구 호출 N회 · 전체 T초 · 한 번 호출의 출력 토큰
     assistant_max_tool_calls: int = field(default_factory=lambda: int(os.getenv("ASSISTANT_MAX_TOOL_CALLS", "6")))
     assistant_timeout_s: float = field(default_factory=lambda: float(os.getenv("ASSISTANT_TIMEOUT_S", "30")))
-    assistant_max_tokens: int = field(default_factory=lambda: int(os.getenv("ASSISTANT_MAX_TOKENS", "8192")))
+    assistant_max_tokens: int = field(default_factory=lambda: int(os.getenv("ASSISTANT_MAX_TOKENS", "2048")))
 
 
 def get_settings() -> Settings:
