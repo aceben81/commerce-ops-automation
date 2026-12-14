@@ -1,7 +1,8 @@
 """업무 자동화(요약 · 안내 초안)가 LLM 을 한 번 부르는 공통 함수.
 
 실패하면 예외를 밖으로 내지 않고 None 을 돌려준다 — 매일 알림이 LLM 때문에 멈추면 안 되므로.
-실패: LLMError(오류 · 시간 초과 · not_implemented) · refusal · end_turn 이 아닌 끝(max_tokens 등 잘린 답) · 빈 답.
+실패: LLMError(오류 · 시간 초과 · not_implemented) · 그 밖의 모든 예외(SDK 가 LLMError 로 바꾸지 않은 것 등)
+· refusal · end_turn 이 아닌 끝(max_tokens 등 잘린 답) · 빈 답.
 """
 
 from __future__ import annotations
@@ -27,6 +28,9 @@ def ask_text(
         )
     except LLMError as e:
         logger.warning("업무 자동화 LLM 호출 실패(kind=%s) — 기존 알림만 보낸다", e.kind)
+        return None
+    except Exception as e:  # 예상 밖 예외도 알림을 멈추면 안 된다. 메시지에는 보낸 값이 섞일 수 있어 종류만 남긴다.
+        logger.warning("업무 자동화 LLM 호출 중 예상 밖 오류(%s) — 기존 알림만 보낸다", type(e).__name__)
         return None
     if r.refused:
         logger.warning("업무 자동화 LLM 거절(category=%s) — 기존 알림만 보낸다", r.refusal_category)

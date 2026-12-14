@@ -188,6 +188,39 @@ def test_refusal_or_cut_answer_sends_original_alert_only(stop_reason):
     assert _drafts(s) == []
 
 
+class RaisingProvider:
+    """LLMError 로 바뀌지 않은 예외를 그대로 던지는 공급자(SDK 응답 검증 오류 · 변환 중 오류 등을 흉내)."""
+
+    name = "test"
+    mode = "live"
+    model = "test-model"
+
+    def __init__(self, exc: Exception):
+        self.exc = exc
+        self.calls = 0
+
+    def complete(self, **kwargs):
+        self.calls += 1
+        raise self.exc
+
+
+@pytest.mark.parametrize("exc", [RuntimeError("응답 검증 실패"), ValueError("변환 실패"), KeyError("content"), TypeError("x")])
+def test_unexpected_provider_exception_sends_original_alert_only(exc, caplog):
+    s = _fresh_session()
+    llm = RaisingProvider(exc)
+    with caplog.at_level("WARNING", logger="app.services.ops_llm"):
+        result, notifier = _run(s, llm)
+    assert notifier.sent == [_baseline_message()]
+    assert result["summary"] is False
+    assert result["notice_drafts_created"] == 0
+    assert _drafts(s) == []
+    assert llm.calls == 2  # 요약 1번 · 초안 1번(첫 실패에서 멈춤)
+    records = [r for r in caplog.records if r.name == "app.services.ops_llm"]
+    assert len(records) == 2  # 호출마다 한 줄
+    assert all(type(exc).__name__ in r.getMessage() and "\n" not in r.getMessage() for r in records)
+    assert all(r.exc_info is None for r in records)  # 추적 정보(여러 줄)를 남기지 않는다
+
+
 def test_without_llm_nothing_changes():
     s = _fresh_session()
     result, notifier = _run(s, llm=None)
