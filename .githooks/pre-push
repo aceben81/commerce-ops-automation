@@ -1,8 +1,23 @@
 #!/usr/bin/env bash
-# push 할 커밋만 gitleaks 로 검사한다. gitleaks 가 없으면 경고만 하고 통과(결정: 2026-12-14).
+# push 전: gh 활성 계정이 aceben81 인지 보고, push 할 커밋만 gitleaks 로 검사한다. gitleaks 가 없으면 경고만 하고 통과(결정: 2026-12-14).
 # scripts/setup-dev.sh 가 `git config core.hooksPath .githooks` 로 켠다.
 set -uo pipefail
 
+# 1) gh 활성 계정 확인(맥에 GitHub 계정이 둘 — 결정 2026-12-16). gh 가 없으면 경고만.
+#    한계: 보는 것은 gh 의 활성 계정이다. git 자격 증명(키체인)이 다른 계정이면 그건 잡지 못한다.
+expected_account="aceben81"
+if command -v gh >/dev/null 2>&1; then
+  active="$(gh auth status --active --hostname github.com 2>&1 | sed -n -E 's/.*Logged in to github\.com account ([^ ]+).*/\1/p' | head -n 1)"
+  if [ "$active" != "$expected_account" ]; then
+    echo "pre-push: gh 활성 계정이 '${active:-없음}' 입니다(필요: $expected_account). 'gh auth switch -u $expected_account' 뒤 다시 push 하세요." >&2
+    exit 1
+  fi
+  echo "pre-push: gh 활성 계정 $active 확인" >&2
+else
+  echo "pre-push: 경고 — gh 가 없어 활성 계정 확인을 건너뜀" >&2
+fi
+
+# 2) gitleaks
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-push: 경고 — gitleaks 가 없어 비밀값 검사를 건너뜀(설치: brew install gitleaks)" >&2
   exit 0

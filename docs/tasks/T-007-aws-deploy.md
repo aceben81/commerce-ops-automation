@@ -1,7 +1,7 @@
 # T-007 배포 — Railway 웹 서버 + AWS 매일 알림 작업
 
 - 받는 곳: Claude Code(코드 · 설정) · 사람(AWS 계정 작업)
-- 상태: 구현 완료 · Draft PR — AI 리뷰 중. 실제 AWS · Railway 리소스는 사람이 나중에 만든다(AWS 계정 복구 중)
+- 상태: 완료
 - 가지: feature/T-007-aws-deploy → PR
 - 만든 곳: Claude 앱(기획) · 2026-12-14 — HANDOFF 3번 기능 5, plan.md에 없던 항목
 

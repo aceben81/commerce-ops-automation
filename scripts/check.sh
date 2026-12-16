@@ -42,4 +42,8 @@ else
   echo "SKIP gitleaks — 설치 필요"
 fi
 
+echo "== names"
+# 맥 전용 이름 검사(목록이 없거나 CI 면 SKIP). 출력은 파일:줄 · 건수만.
+scripts/check_names.sh || fail names
+
 echo "CHECK_PASS"
