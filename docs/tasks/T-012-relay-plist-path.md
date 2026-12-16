@@ -62,6 +62,11 @@
   - head CI `secrets` · `test (3.12)` · `test (3.13)` 모두 pass 확인 뒤 AI 리뷰 3차: 🔴 0 · 🟡 0, 판정 "문제 없음" → 상태 검토, PR Ready.
   - push 전 `gh auth status` 활성 계정 = aceben81.
   - 남은 것(그대로): 메인 폴더 `.venv` 경로 깨짐. 이번 검사도 임시 폴더의 `python -m` 실행 파일을 PATH 앞에 붙여 돌림.
+- 다음 지시 2(PR 본문): 앱이 쓴 다음 지시를 고치지 않고 `afe22ac` 로 커밋, 상태 진행 `0b6280a`.
+  - 앱이 다시 만든 메인 폴더 `.venv` 로 우회 없이 `scripts/check.sh` → CHECK_PASS(`.venv/bin` 을 PATH 앞에 붙임). 위 "남은 것"은 해소.
+  - PR 9 본문을 템플릿 칸대로 `gh pr edit 9 --body-file` 로 다시 씀(무엇을 · 왜 / AI가 만든 범위, 앱 칸 커밋 `70f5eca` · `afe22ac` 따로 / AI 리뷰 차수별 / 검토 때 볼 것 / 사람 칸 비움 / 검증 줄).
+  - AI 리뷰 4차(head `0b6280a`): 🔴 0 · 🟡 2, "수정 필요". 🟡1 head CI 진행 중 · 새 check 실행이 AI 보고에 없음 → head CI `secrets` · `test (3.12)` · `test (3.13)` 모두 pass 확인, 이 줄들로 기록. 🟡2 본문 1차 🟡2 반영 줄의 주체 표기가 `70f5eca` 커밋 메시지와 다름 → "사람 승인을 앱이 결정 칸에 적었고 Code 가 그대로 커밋"으로 본문 수정.
+  - push 전 `gh auth status` 활성 계정 = aceben81.
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
