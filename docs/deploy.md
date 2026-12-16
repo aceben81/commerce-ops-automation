@@ -24,6 +24,11 @@
 | `.github/workflows/deploy-aws.yml` | 수동 배포 워크플로 |
 | `railway.json` | Railway 빌드(Dockerfile) · 시작 명령 · 상태 확인(`/health`) |
 
+**로그의 웹훅 URL 가리기 범위**: Lambda 는 루트 로거에 가리기 필터(`app/log_redact.py`)를 달아 `hooks.slack.com/services/<세 조각>` 을 `/services/[REDACTED]` 로 바꿉니다.
+이 필터는 **Text 로그 형식에서만** 덮습니다. 메시지와 traceback 문자열은 고치지만 예외 객체(`exc_info`)는 그대로 두기 때문에,
+Lambda 로그 형식을 JSON(`LoggingConfig.LogFormat: JSON`)으로 바꾸면 예외의 원래 메시지가 나갈 수 있습니다. 템플릿은 Text(기본값)이고,
+`tests/test_deploy_config.py` 가 JSON 으로 바뀌지 않았는지 확인합니다. 콘솔에서 로그 형식을 바꾸지 마세요.
+
 ## 0. 준비
 
 - AWS CLI v2, AWS SAM CLI, GitHub CLI(`gh`). 개인 AWS 계정(회사 계정 아님)에 관리자 권한으로 로그인한 프로필.

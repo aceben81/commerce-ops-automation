@@ -99,6 +99,15 @@ def test_function_runs_existing_lambda_handler_in_demo_mode(function):
     assert not {"LLM_PROVIDER", "ANTHROPIC_API_KEY", "SLACK_WEBHOOK_URL"} & set(env)
 
 
+def test_lambda_logs_stay_text_format(template, function):
+    """가리기 필터는 Text 로그 형식에서만 덮는다(app/log_redact.py) — JSON 형식이면 exc_info 의 원래 메시지가 나갈 수 있다."""
+    global_fn = template.get("Globals", {}).get("Function", {})
+    for props in (function, global_fn):
+        assert props.get("LoggingConfig", {}).get("LogFormat", "Text") == "Text"
+    for res in template["Resources"].values():
+        assert res.get("Properties", {}).get("LoggingConfig", {}).get("LogFormat", "Text") == "Text"
+
+
 def test_schedule_is_daily_9am_seoul_without_retries(function):
     (event,) = function["Events"].values()
     assert event["Type"] == "ScheduleV2"

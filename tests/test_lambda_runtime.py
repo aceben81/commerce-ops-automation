@@ -227,10 +227,17 @@ def root_stream():
         root.removeHandler(handler)
 
 
-def test_redact_secrets_masks_slack_and_test_webhook_paths():
+def test_redact_secrets_masks_only_slack_webhook_shape():
     assert redact_secrets(f"url={REAL_LOOKING} end") == f"url=https://hooks.slack.com{MASK} end"
-    assert redact_secrets("for url 'http://127.0.0.1:1/services/A/B/C'") == f"for url 'http://127.0.0.1:1{MASK}'"
-    assert redact_secrets("/orders/unshipped 정상 경로") == "/orders/unshipped 정상 경로"
+    assert redact_secrets(f"for url '{REAL_LOOKING.upper()}'") == f"for url 'HTTPS://HOOKS.SLACK.COM{MASK}'"
+    # 웹훅 모양이 아니면 그대로: 소스 경로 · 다른 호스트의 /services/ · 일반 경로
+    kept = [
+        'File "/var/task/app/services/alerts.py", line 58, in refresh_tracking',
+        "for url 'http://127.0.0.1:1/services/A/B/C'",
+        "/orders/unshipped 정상 경로",
+    ]
+    for text in kept:
+        assert redact_secrets(text) == text
     once = redact_secrets(REAL_LOOKING)
     assert redact_secrets(once) == once  # 핸들러마다 필터를 거쳐도 같은 결과(멱등)
 
@@ -250,6 +257,39 @@ def test_filter_masks_message_args_traceback_and_stack(root_stream, restore_log_
     assert out.count(MASK) == 2  # 메시지 인자 · traceback 마지막 줄(예외 메시지). 소스 줄은 변수 이름만 보인다
     assert f"{MASK}]" not in out  # 두 번 가려 괄호가 겹치지 않는다
     assert "Traceback (most recent call last)" in out and "ValueError" in out  # traceback 자체는 남는다
+
+
+def test_traceback_keeps_app_services_source_path(root_stream, restore_log_levels):
+    """가리기는 웹훅만 — 업무 로직(app/services/…)에서 난 실패의 파일 위치는 traceback 에 그대로 남아야 한다."""
+    ns: dict = {}
+    source_path = "/var/task/app/services/alerts.py"
+    exec(compile("def refresh_tracking(url):\n    raise ValueError(url)\n", source_path, "exec"), ns)
+    install_secret_redaction()
+    log = logging.getLogger("app.services.alerts")
+    try:
+        ns["refresh_tracking"](REAL_LOOKING)
+    except ValueError:
+        log.exception("실패")
+    out = root_stream.getvalue()
+    assert f'File "{source_path}", line 2, in refresh_tracking' in out
+    assert SECRET_TOKEN not in out and f"ValueError: https://hooks.slack.com{MASK}" in out
+
+
+def test_bad_log_call_does_not_raise_to_caller(root_stream, restore_log_levels, capsys, monkeypatch):
+    """인자 개수가 틀린 로그 호출: 필터가 TypeError 를 호출한 쪽에 던지지 않고 원래 logging 처리(Logging error)로 넘긴다."""
+    from _pytest.logging import LogCaptureHandler
+
+    root = logging.getLogger()
+    # pytest 의 로그 잡는 핸들러는 handleError 에서 예외를 다시 던진다 — Lambda 처럼 일반 핸들러만 둔다
+    monkeypatch.setattr(root, "handlers", [h for h in root.handlers if not isinstance(h, LogCaptureHandler)])
+    install_secret_redaction()
+    log = logging.getLogger("app.some.child")
+    log.setLevel(logging.INFO)
+    log.info("인자 두 개 %s %s", "하나만")  # 예외가 나오면 이 시험이 실패한다
+    assert "--- Logging error ---" in capsys.readouterr().err  # logging 의 원래 동작
+    log.info("다음 줄 %s", REAL_LOOKING)  # 그 뒤 로그는 계속 가려진다
+    out = root_stream.getvalue()
+    assert "다음 줄 https://hooks.slack.com" + MASK in out and SECRET_TOKEN not in out
 
 
 def test_install_is_idempotent(root_stream):
