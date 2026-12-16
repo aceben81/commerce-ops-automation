@@ -2,7 +2,7 @@
 
 - 받는 곳: Claude Code
 - 상태: 대기 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
-  보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"인 작업만 집는다 -->
+  보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-NNN-이름 → PR(사람이 리뷰한 뒤 병합)
 - 만든 곳: Claude 앱(기획) · YYYY-MM-DD — 계획 docs/plan.md "순서" N번
 - 관련:
