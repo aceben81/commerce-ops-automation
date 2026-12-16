@@ -131,6 +131,56 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **어떻게 고쳤나**: push 전에 `ruff format` 후 그 커밋에 합침(amend, 최종 `64914f4`). 원격에는 포맷 오류가 올라가지 않았다
 - **재발 방지**: 커밋 전 검사는 파이프 없이 `scripts/check.sh` 로 돌리고 마지막 줄(`CHECK_PASS`)을 확인한다(2026-12-14 사람 지시)
 
+### 19. IAM 역할 설명에 한글을 넣음 (T-007)
+- **무엇이 틀렸나**: `deploy/aws/template.yaml` · `github-oidc.yaml` 의 IAM 역할 `Description` 3곳을 한글로 썼다. IAM 역할 설명은 Latin-1 문자만 받아 실제 배포 때 실패했을 것이다
+- **어떻게 찾았나**: **AI 자체 점검** — 커밋 전 `cfn-lint --regions ap-northeast-2` 가 E3031 로 잡음
+- **어떻게 고쳤나**: 세 설명을 영어로 바꿈(한글 설명은 YAML 주석으로). cfn-lint 오류 0 확인
+- **재발 방지**: `tests/test_deploy_config.py:test_iam_role_descriptions_are_latin1`(cfn-lint 는 CI 에 없어서 시험으로 둠)
+- **근거**: 커밋 `ed0d50f`(T-007, 고친 뒤 상태로 처음 커밋)
+
+### 20. Lambda 로그에 Slack 웹훅 URL 이 남음 — 바꿔치기 시험이 놓침 (T-007 · PR #7, 🔴급으로 다룸)
+- **무엇이 틀렸나**: `lambda_handler` 가 완료 표시를 남기려고 루트 로거를 INFO 로 올렸는데, httpx 는 요청마다 `HTTP Request: POST <전체 URL>` 을 INFO 로 남긴다. SSM 에서 읽은 웹훅 URL(그 자체가 비밀값)이 그대로 CloudWatch Logs 에 남을 구조였다. 배포 전이라 실제로 샌 값은 없다
+- **어떻게 찾았나**: **AI 자체 점검** — reviewer 에이전트가 PR #7 1차 리뷰에서 코드를 읽고 🟡 로 지적. 이어서 로컬 HTTP 서버로 같은 설정을 돌려 URL 경로 전체가 로그에 찍히는 것을 재현
+- **시험이 놓친 이유**: 기존 시험(`test_lambda_sends_to_webhook_from_ssm_and_logs_done_mark`)은 `httpx.post` 자체를 가짜 함수로 바꿔치기했다. httpx 의 요청 로그는 `httpx.post` 안쪽(클라이언트가 요청을 보낸 뒤)에서 남으므로, 바꿔치기하면 로그를 남기는 코드가 아예 실행되지 않는다. 그래서 "웹훅 값이 로그에 없다"는 단언은 우리 코드가 남기는 로그만 보고 통과했다. 바깥 라이브러리를 바꿔치기한 시험은 그 라이브러리의 부수 효과(로그 · 재시도 · 헤더)를 검증하지 못한다
+- **어떻게 고쳤나**: 사람 지시(2026-12-14)로 `lambda_handler` 에서 `httpx` · `httpcore` 로거를 WARNING 으로 고정
+- **재발 방지**: `tests/test_lambda_runtime.py:test_webhook_url_is_not_logged_on_real_httpx_call` — 바꿔치기 없이 로컬 HTTP 서버로 실제 요청을 보내고, 모든 수준의 로그를 받아 비밀 경로 조각이 없는지 본다. 고치기 전 코드로 돌리면 이 단언에서 실패하는 것을 확인. 로거 수준을 시험마다 되돌리는 fixture 도 둠
+- **근거**: 커밋 `72936e3`(PR #7)
+
+### 21. PR #7 1차 리뷰의 나머지 지적 4건 (T-007 · PR #7)
+- **무엇이 틀렸나**
+  - 알람이 24시간 한 주기라 실행 시각(09:00 KST = 00:00 UTC)이 하루 경계와 겹쳐 매일 ALARM → OK 메일이 오갈 수 있었다
+  - CloudFormation 실행 역할이 앱 스택 이름의 역할을 조건 없이 만들고 정책을 붙일 수 있어, 템플릿만 바꾸면 관리자 권한 역할을 만들 수 있었다(역할 삭제에 필요한 조회 권한은 빠짐)
+  - 삭제 절차에 앱 스택 삭제 실패 처리가 없어, 실패한 채 준비 스택을 지우면 Lambda · 스케줄이 남을 수 있었다
+  - `stage.sh` 가 폴더를 통째로 복사해 로컬 배포 때 추적하지 않는 · 무시된 파일이 패키지에 들어갈 수 있었다
+- **어떻게 찾았나**: **AI 자체 점검** — reviewer 에이전트가 PR #7 1차 리뷰에서 🟡 로 지적(재현은 하지 않음)
+- **어떻게 고쳤나**: 사람 지시(2026-12-14)대로 — 알람 1시간 주기 26회 연속 · 앱 역할 경로 `/commerce-ops/` + 권한 경계, 실행 역할은 경계 단 역할만 만들기 · 삭제 실패 확인과 처리 절차 · `git ls-files` 기반 복사
+- **재발 방지**: `tests/test_deploy_config.py` 의 알람 주기 단언, 경계 · 경로 · 실행 역할 시험 4건(고치기 전 템플릿으로 4건 실패 확인), `stage.sh` 를 임시 git 저장소에서 실제로 돌리는 시험(고치기 전 스크립트로 실패 확인). 삭제 절차는 문서라 시험 없음
+- **근거**: 커밋 `84967cb` · `1905534` · `aa867df` · `3ef2a6f`(PR #7)
+
+### 22. 웹훅 URL 이 Slack 오류 예외 메시지로 나감 — 같은 범주 두 번째, 공통 필터를 둠 (T-007 · PR #7, 🔴급으로 다룸)
+- **무엇이 틀렸나**: Slack 이 4xx/5xx 로 답하면 `raise_for_status()` 의 `HTTPStatusError` 메시지에 `for url '<웹훅 전체 URL>'` 이 들어간다. `lambda_handler` 가 잡지 않아 Lambda 런타임이 이 메시지를 CloudWatch Logs 에 남길 구조였다. 20번(httpx 요청 로그)을 고친 뒤에도 남은 경로. 배포 전이라 실제로 샌 값은 없다
+- **어떻게 찾았나**: **AI 자체 점검** — reviewer 에이전트가 PR #7 재리뷰에서 🟡 로 지적. 로컬 서버가 404 를 돌려주게 해서 `Client error '404 Not Found' for url 'http://…/services/…'` 를 재현
+- **시험이 놓친 이유**: Slack 실패 시험이 `ConnectError` 만 썼다. `ConnectError` 메시지에는 URL 이 없어서, URL 을 담는 예외(`HTTPStatusError`)의 경로를 지나가지 않았다. 20번처럼 "실패 모양을 하나만 골라 시험" 하면 그 모양 밖의 부수 효과를 못 본다
+- **같은 범주가 두 번 나와 공통 필터를 둔 판단**: 20번 · 22번 모두 "비밀값(URL)이 우리 코드가 아닌 라이브러리 · 런타임 출력으로 나감"이다. 경로마다 막는 수정(로거 수준 · 예외 바꾸기)은 이미 알고 있는 경로만 막고, 같은 종류의 다음 경로(다른 라이브러리 예외, 앞으로 생길 코드)는 또 리뷰에서 하나씩 찾게 된다. 그래서 개별 수정은 하되, 출력의 마지막 단계에 공통 장치를 하나 더 두었다
+  - 루트 로거와 그 핸들러에 웹훅 URL 모양 가리기 필터(`app/log_redact.py`) — 메시지 · 인자 · traceback · stack_info 모두. 핸들러에 다는 이유는 자식 로거에서 올라온 레코드에 로거 필터가 적용되지 않아서
+  - 처리되지 않은 예외는 Lambda 런타임이 로깅을 거치지 않고 남기므로, `lambda_handler` 가 traceback 을 (필터를 거치는) 로그로 남기고 원래 메시지 없는 `DailyJobError(<종류>)` 로 바꿔 낸다
+  - 한계: 가리는 것은 `/services/…` 모양뿐이다. 다른 모양의 비밀값(키 · 비밀번호)은 이 필터가 잡지 않는다 — 코드 전체를 훑은 결과와 남은 위험은 `docs/tasks/T-007-aws-deploy.md` AI 보고에 적었다
+- **어떻게 고쳤나**: 사람 지시(2026-12-14) — `SlackSendError`(종류 · 상태 코드만, `from None`) + 위 공통 필터 + `DailyJobError`
+- **재발 방지**: `tests/test_lambda_runtime.py` — 404 를 돌려주는 로컬 서버로 예외 · traceback 에 URL 없음(고치기 전 코드로 실패 확인), 필터가 메시지 · 인자 · traceback · stack_info · 자식 로거에 적용되고 멱등인지, URL 을 담은 예상 밖 예외도 로그는 가려지고 Lambda 오류에는 없는지. 필터를 처음 만들 때 정규식이 이미 가린 자리를 다시 걸러 `[REDACTED]]` 가 되는 것을 이 시험에서 찾아 고침
+- **근거**: 커밋 `1cdafa1` · `b6413ed`(PR #7)
+
+### 23. 공통 가리기 필터가 정상 로그까지 가리고, 로그 호출 실패를 호출한 쪽에 던짐 (T-007 · PR #7)
+- **무엇이 틀렸나**
+  - 22번에서 단 필터의 정규식이 `/services/` 뒤를 모두 지워, traceback 의 `File "/var/task/app/services/alerts.py"` 가 `…/services/[REDACTED]` 로 바뀌었다. 업무 로직 실패 때 어느 파일인지 알 수 없게 된다
+  - 필터 안에서 `record.getMessage()` 를 불러, 인자 개수가 틀린 로그 호출 한 줄이 호출한 쪽에 `TypeError` 를 던졌다. 원래 logging 은 "--- Logging error ---" 만 찍고 계속 돈다 — Lambda 작업 전체가 멈출 수 있었다
+  - `exc_text` 만 가리고 `exc_info` 는 그대로라, `exc_info` 를 직접 읽는 포매터(Lambda JSON 로그 형식)에는 원래 예외 메시지가 나간다(지금 템플릿은 Text 라 영향 없음)
+- **어떻게 찾았나**: **AI 자체 점검** — reviewer 에이전트가 PR #7 3차 리뷰에서 🟡 2건으로 지적. 두 가지 모두 로컬에서 재현
+- **시험이 놓친 이유**: 필터 시험의 traceback 프레임이 `tests/` · `app/jobs.py` 뿐이라 `/services/` 가 든 소스 경로를 지나가지 않았다. 시험이 "가려야 할 것이 가려지는가"만 보고 "가리면 안 되는 것이 남는가"를 보지 않았다. 로그 호출이 잘못된 경우도 시험하지 않았다
+- **어떻게 고쳤나**: 사람 지시(2026-12-16) — 정규식을 `hooks.slack.com/services/<세 조각>` 만 잡게 좁힘(대소문자 무시) · `getMessage()` 를 try 로 감싸 실패하면 레코드를 건드리지 않고 원래 logging 동작에 맡김 · `exc_info` 는 바꾸지 않고 "Text 로그 형식에서만 가린다"는 범위를 `app/log_redact.py` · `docs/deploy.md` 에 적음
+- **재발 방지**: `tests/test_lambda_runtime.py` — 웹훅 모양만 가리고 소스 경로 · 다른 호스트 `/services/` 는 남는지, `app/services/alerts.py` 프레임이 traceback 에 그대로 남는지, 인자가 틀린 로그 호출이 예외를 던지지 않고 다음 로그는 계속 가려지는지(세 시험 모두 고치기 전 코드로 실패 확인). `tests/test_deploy_config.py` — 템플릿이 JSON 로그 형식을 쓰지 않는지
+- **남은 한계**: 인자가 틀린 로그 호출은 필터를 건너뛰므로 그 인자에 웹훅 URL 이 있으면 logging 의 "Logging error" 출력에 그대로 나간다. 시험용 로컬 서버 주소(`127.0.0.1/services/…`)는 이제 가리지 않는다 — 실제 웹훅이 아니며, 그 경로의 시험은 로거 수준 · `SlackSendError` 로 막히는지를 본다
+- **근거**: 커밋 `6d8f879`(PR #7)
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): fifty2nd judge·auto 구조에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->

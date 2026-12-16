@@ -1,0 +1,14 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile"
+  },
+  "deploy": {
+    "startCommand": "sh -c 'export DATABASE_URL=\"${DATABASE_URL:-sqlite:////tmp/demo.db}\" DEMO_NOW=\"${DEMO_NOW:-2026-12-14T09:00:00}\" && rm -f /tmp/demo.db && python -m app.jobs && exec uvicorn app.api:app --host 0.0.0.0 --port \"${PORT:-8000}\"'",
+    "healthcheckPath": "/health",
+    "healthcheckTimeout": 60,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3
+  }
+}

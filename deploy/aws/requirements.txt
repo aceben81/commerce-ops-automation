@@ -1,0 +1,5 @@
+# Lambda(매일 알림 작업)에 넣는 패키지. 데모 모드(키 없음)라 anthropic 은 넣지 않는다(T-007 결정).
+# app.jobs.lambda_handler 가 실제로 불러오는 것만: 바꾸면 tests/test_deploy_config.py 의 패키지 시험도 고친다.
+sqlalchemy>=2.0
+httpx>=0.27
+pydantic>=2.7

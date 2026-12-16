@@ -2,6 +2,7 @@
 
 import logging
 import os
+from dataclasses import replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -11,6 +12,7 @@ from app.db import Base, make_engine, make_session_factory
 from app.llm import LLMProvider, get_provider
 from app.llm.fake_provider import FakeProvider
 from app.llm.ops_fake_provider import OpsFakeProvider
+from app.log_redact import install_secret_redaction
 from app.notify.base import ConsoleNotifier, Notifier
 from app.notify.slack import SlackNotifier
 from app.services.alerts import find_delayed, find_unshipped, refresh_tracking
@@ -23,6 +25,11 @@ from app.services.report import build_daily_message
 from app.tracking.base import TrackingClient
 
 logger = logging.getLogger(__name__)
+
+# 알림 단계를 마치면 남기는 표시. AWS 에서는 이 줄을 세는 로그 지표로 "알림 전송까지 성공"을 본다(T-007 실패 알람).
+ALERT_DONE_MARK = "DAILY_ALERT_DONE"
+# 요청 URL 을 로그에 남기는 HTTP 라이브러리 로거(웹훅 URL 노출 방지, T-007 PR 7 리뷰)
+SECRET_URL_LOGGERS = ("httpx", "httpcore")
 
 
 def run_daily(
@@ -71,6 +78,7 @@ def run_daily(
         msg = f"{summary}\n\n{msg}"
     if msg:
         notifier.send(msg)
+    logger.info("%s notified=%s", ALERT_DONE_MARK, bool(msg))
     drafts = DraftRunResult()
     if llm is not None:
         try:
@@ -134,8 +142,41 @@ def current_time() -> datetime:
     return datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None)
 
 
-def lambda_handler(event, context):  # AWS Lambda 진입점 (EventBridge 스케줄)
+def slack_webhook_from_ssm(name: str, client=None) -> str:
+    """SSM Parameter Store SecureString 에서 Slack 웹훅 URL 을 읽는다. 값은 로그에 남기지 않는다.
+    CloudFormation 은 Lambda 환경변수에 SecureString 을 넣을 수 없어(ssm-secure 미지원) 실행 때 읽는다."""
+    if client is None:
+        import boto3  # Lambda 실행 환경에 들어 있다. 로컬 · 시험은 client 를 넘긴다
+
+        client = boto3.client("ssm")
+    return client.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+
+
+class DailyJobError(RuntimeError):
+    """Lambda 밖으로 내는 실패. 메시지에는 원래 예외의 종류만 — 원래 메시지(URL 등 비밀값이 섞일 수 있음)는 넣지 않는다."""
+
+
+def lambda_handler(event, context, ssm_client=None):  # AWS Lambda 진입점 (EventBridge 스케줄)
+    logging.getLogger().setLevel(logging.INFO)  # Lambda 기본은 WARNING — 완료 표시(INFO)가 로그에 남게 한다
+    # httpx · httpcore 는 요청마다 전체 URL 을 INFO 로 남긴다 → Slack 웹훅 URL(비밀값)이 로그에 남지 않게 WARNING 으로 고정
+    for name in SECRET_URL_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+    # 공통 대책: 루트 로거 핸들러에서 웹훅 URL 모양을 가린다(메시지 · traceback 모두)
+    install_secret_redaction()
+    try:
+        return _run_lambda(ssm_client)
+    except Exception as e:
+        # 처리되지 않은 예외는 Lambda 런타임이 로깅 필터를 거치지 않고 그대로 남긴다.
+        # 그래서 여기서 traceback 을 (필터를 거치는) 로그로 남기고, 원래 메시지 없는 예외로 바꿔 낸다.
+        logger.exception("매일 알림 작업 실패(%s)", type(e).__name__)
+        raise DailyJobError(f"매일 알림 작업 실패({type(e).__name__}) — 자세한 내용은 위 로그") from None
+
+
+def _run_lambda(ssm_client) -> dict:
     settings = get_settings()
+    param = os.getenv("SLACK_WEBHOOK_PARAM")
+    if param:  # 읽지 못하면 예외로 실패시킨다(완료 표시가 없으니 실패 알람이 울린다)
+        settings = replace(settings, slack_webhook_url=slack_webhook_from_ssm(param, ssm_client))
     session, adapters, tracking, notifier = build_demo_runtime(settings)
     from app.demo import SAMPLE
 
