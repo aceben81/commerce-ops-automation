@@ -108,13 +108,13 @@ def text(t: str) -> dict:
     return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
 
 
-def stop(tmp_path: Path, entries: list[dict], stop_hook_active: bool = False) -> dict | None:
+def stop(tmp_path: Path, entries: list[dict], stop_hook_active: bool = False, cwd: Path | None = None) -> dict | None:
     transcript = tmp_path / "transcript.jsonl"
     transcript.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in entries), encoding="utf-8")
-    result = run_hook(
-        "require_verification.py",
-        {"hook_event_name": "Stop", "transcript_path": str(transcript), "stop_hook_active": stop_hook_active},
-    )
+    payload = {"hook_event_name": "Stop", "transcript_path": str(transcript), "stop_hook_active": stop_hook_active}
+    if cwd is not None:
+        payload["cwd"] = str(cwd)
+    result = run_hook("require_verification.py", payload)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout) if result.stdout.strip() else None
 
@@ -180,3 +180,83 @@ def test_stop_uses_last_assistant_text_only(tmp_path):
 def test_stop_passes_without_transcript():
     result = run_hook("require_verification.py", {"hook_event_name": "Stop", "transcript_path": "/nonexistent.jsonl"})
     assert result.returncode == 0 and result.stdout.strip() == ""
+
+
+# ---- 작업 파일(T-010): feature/T-NNN-* 가지의 docs/tasks/T-NNN-*.md 상태 · AI 보고 칸
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
+
+
+TASK_TEMPLATE = """# T-123 시험 작업
+
+- 받는 곳: Claude Code
+- 상태: {status} <!-- 대기 · 진행 · 검토 · 완료 · 보류 -->
+
+## AI 보고
+<!-- 한 일 · 커밋 · 남은 것 -->
+{report}
+
+## 사람 검토
+<!-- PR에서 본 것 -->
+사람이 쓴 줄
+"""
+
+
+def task_repo(tmp_path: Path, status: str = "진행", report: str = "", branch: str = "feature/T-123-demo") -> Path:
+    repo = tmp_path / "repo"
+    (repo / "docs" / "tasks").mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init")
+    if branch != "main":
+        git(repo, "switch", "-q", "-c", branch)
+    (repo / "docs" / "tasks" / "T-123-demo.md").write_text(TASK_TEMPLATE.format(status=status, report=report), encoding="utf-8")
+    return repo
+
+
+CHANGED = tool_use("Edit", file_path="a.py")
+
+
+def test_stop_blocks_when_task_report_is_empty(tmp_path):
+    out = stop(tmp_path, [CHANGED, text(VERIFIED)], cwd=task_repo(tmp_path, report="\n<!-- 주석만 -->\n"))
+    assert out is not None and out["decision"] == "block"
+    assert "AI 보고" in out["reason"] and "T-123-demo.md" in out["reason"]
+
+
+def test_stop_passes_when_task_report_and_verification_present(tmp_path):
+    repo = task_repo(tmp_path, report="- 한 일: 시험\n- 검증: pytest -q → 1 passed")
+    assert stop(tmp_path, [CHANGED, text(VERIFIED)], cwd=repo) is None
+
+
+@pytest.mark.parametrize("status", ["대기", "**대기** — 조건"])
+def test_stop_blocks_when_task_status_still_waiting(tmp_path, status):
+    out = stop(tmp_path, [CHANGED, text(VERIFIED)], cwd=task_repo(tmp_path, status=status, report="- 한 일"))
+    assert out is not None and out["decision"] == "block"
+    assert "대기" in out["reason"] and "AI 보고" not in out["reason"]
+
+
+@pytest.mark.parametrize("branch", ["feature/T-999-other", "main", "fix/T-123-demo"])
+def test_stop_keeps_old_behaviour_without_task_file(tmp_path, branch):
+    repo = task_repo(tmp_path, status="대기", branch=branch)  # 빈 보고 · 대기지만 가지와 맞는 작업 파일이 없음
+    assert stop(tmp_path, [CHANGED, text(VERIFIED)], cwd=repo) is None
+    out = stop(tmp_path, [CHANGED, text("고쳤습니다.")], cwd=repo)
+    assert out is not None and "검증:" in out["reason"] and "AI 보고" not in out["reason"]
+
+
+def test_stop_passes_task_check_when_no_files_changed(tmp_path):
+    repo = task_repo(tmp_path, status="대기")
+    assert stop(tmp_path, [tool_use("Read", file_path="a.py"), text("설명만 했습니다.")], cwd=repo) is None
+
+
+def test_stop_passes_task_check_on_second_stop(tmp_path):
+    repo = task_repo(tmp_path, status="대기")
+    assert stop(tmp_path, [CHANGED, text("고쳤습니다.")], stop_hook_active=True, cwd=repo) is None
+
+
+def test_stop_shows_all_reasons_at_once(tmp_path):
+    out = stop(tmp_path, [CHANGED, text("고쳤습니다.")], cwd=task_repo(tmp_path, status="대기"))
+    assert out is not None and out["decision"] == "block"
+    reason = out["reason"]
+    assert "`검증:` 줄이 없습니다" in reason and "AI 보고" in reason and "`대기`" in reason
+    assert reason.count("\n- ") == 2  # 세 이유가 한 번에(목록 세 줄)

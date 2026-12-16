@@ -6,6 +6,9 @@
 - `검증:` 줄 = `검증: <명령> → <마지막 줄>` (화살표는 → 또는 ->)
 - 이미 한 번 막힌 뒤(stop_hook_active)는 통과 — 무한 반복 방지
 - 질문·답변만 한 세션은 막지 않는다.
+- 작업 파일(T-010): 훅 입력의 `cwd` 저장소가 `feature/T-NNN-*` 가지이고 `docs/tasks/T-NNN-*.md` 가 있으면,
+  파일을 바꾼 세션에서 그 파일의 "## AI 보고" 칸이 비었거나(주석 · 빈 줄만) 상태가 아직 `대기`여도 막는다.
+  이유는 `검증:` 조건과 합쳐 한 번에 보여 준다. `cwd` 가 없거나 작업 파일을 못 찾으면 기존 동작만.
 표준 라이브러리만 쓴다.
 """
 
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -118,19 +122,83 @@ def last_assistant_text(data: dict, entries: list[dict]) -> str:
     return ""
 
 
+TASK_BRANCH = re.compile(r"^feature/(T-\d+)-")
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+STATUS_LINE = re.compile(r"^\s*-\s*상태:(.*)$", re.MULTILINE)
+
+
+def _git(cwd: str, *args: str) -> str | None:
+    try:
+        out = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def find_task_file(cwd: str | None) -> Path | None:
+    """`cwd` 저장소의 가지가 feature/T-NNN-* 이면 docs/tasks/T-NNN-*.md 를 돌려준다."""
+    if not cwd or not Path(cwd).is_dir():
+        return None
+    branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    m = TASK_BRANCH.match(branch or "")
+    if not m or not top:
+        return None
+    found = sorted((Path(top) / "docs" / "tasks").glob(f"{m.group(1)}-*.md"))
+    return found[0] if found else None
+
+
+def task_status(text: str) -> str:
+    """상태 줄의 첫 단어(주석 · 꾸밈 제외). 없으면 빈 문자열."""
+    m = STATUS_LINE.search(HTML_COMMENT.sub("", text))
+    if not m:
+        return ""
+    words = re.split(r"[\s—(]+", m.group(1).replace("*", "").strip(), maxsplit=1)
+    return words[0] if words else ""
+
+
+def report_is_empty(text: str) -> bool:
+    """`## AI 보고` 칸에 주석 · 빈 줄 말고 아무것도 없으면 True(칸이 없어도 True)."""
+    body = HTML_COMMENT.sub("", text)
+    m = re.search(r"^##\s*AI 보고\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
+    return not (m and m.group(1).strip())
+
+
+def task_file_reasons(cwd: str | None) -> list[str]:
+    path = find_task_file(cwd)
+    if path is None:
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    rel = f"docs/tasks/{path.name}"
+    reasons = []
+    if report_is_empty(text):
+        reasons.append(f'작업 파일 {rel} 의 "## AI 보고" 칸이 비어 있습니다. 한 일 · 커밋 · 남은 것과 `검증:` 줄을 적으세요.')
+    if task_status(text) == "대기":
+        reasons.append(f"작업 파일 {rel} 의 상태가 아직 `대기` 입니다. 시작했으면 `진행`(Ready 준비가 되면 `검토`)으로 바꾸세요.")
+    return reasons
+
+
 def decide(data: dict) -> str | None:
-    """막아야 하면 이유, 아니면 None."""
+    """막아야 하면 이유(여러 개면 합쳐서 한 번에), 아니면 None."""
     if data.get("stop_hook_active"):
         return None
     entries = read_transcript(data.get("transcript_path"))
     if not session_changed_files(entries):
         return None
-    if VERIFY_LINE.search(last_assistant_text(data, entries)):
+    reasons = []
+    if not VERIFY_LINE.search(last_assistant_text(data, entries)):
+        reasons.append(
+            "이번 세션에서 파일을 바꿨는데 마지막 응답에 `검증:` 줄이 없습니다. "
+            "검사 명령(예: scripts/check.sh)을 새로 돌리고 보고 끝에 `검증: <명령> → <마지막 줄>` 을 적으세요."
+        )
+    cwd = data.get("cwd")
+    reasons += task_file_reasons(cwd if isinstance(cwd, str) else None)
+    if not reasons:
         return None
-    return (
-        "이번 세션에서 파일을 바꿨는데 마지막 응답에 `검증:` 줄이 없습니다. "
-        "검사 명령(예: scripts/check.sh)을 새로 돌리고 보고 끝에 `검증: <명령> → <마지막 줄>` 을 적으세요."
-    )
+    return "\n".join(f"- {r}" for r in reasons) if len(reasons) > 1 else reasons[0]
 
 
 def main() -> int:
