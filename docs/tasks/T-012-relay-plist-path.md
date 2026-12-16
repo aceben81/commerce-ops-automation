@@ -1,7 +1,7 @@
 # T-012 relay plist 예시에 PATH 넣기
 
 - 받는 곳: Claude Code
-- 상태: 검토 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-012-relay-plist-path → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 저장소 경로 이전 뒤 relay 설치에서 찾은 문제
