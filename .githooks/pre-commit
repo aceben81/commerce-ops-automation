@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 커밋 전: 스테이징된 내용을 gitleaks(비밀값) · 이름 검사로 본다. 하나라도 걸리면 커밋을 막는다.
+# gitleaks 가 없으면 경고만(pre-push 와 같은 결정, 2026-12-14). 이름 검사 출력은 파일:줄 · 건수만.
+# scripts/setup-dev.sh 가 `git config core.hooksPath .githooks` 로 켠다.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+status=0
+
+if command -v gitleaks >/dev/null 2>&1; then
+  if ! gitleaks git --staged --no-banner --redact .; then
+    echo "pre-commit: gitleaks 가 비밀값을 찾아 커밋을 막았습니다." >&2
+    status=1
+  fi
+else
+  echo "pre-commit: 경고 — gitleaks 가 없어 비밀값 검사를 건너뜀(설치: brew install gitleaks)" >&2
+fi
+
+if ! "$here/../scripts/check_names.sh" --staged; then
+  echo "pre-commit: 이름 검사에 걸려 커밋을 막았습니다(위 파일:줄을 일반 표현으로 바꾸세요)." >&2
+  status=1
+fi
+
+exit "$status"
