@@ -96,7 +96,11 @@
 - 5-1 relay `52faacf`: `scripts/relay.py` · `deploy/mac/com.commerce-ops.relay.plist.example`. 시험 19개(창 띄우기는 가짜, git 은 임시 origin 으로 실제). 시스템 python 3.9 에서도 동작 확인.
 - 6·7 `7918717`: CLAUDE.md 두 줄(승인 문구 그대로) · README 한 줄.
 - push 전 `gh auth status` 활성 계정: aceben81.
-- 남은 것: reviewer 리뷰 · Ready 는 사람 승인. 병합 뒤 launchd 설치와 동작 확인 1~9 는 사람이(사람 검토 칸).
+- AI 리뷰 1차(PR #8, 커밋 `801ba31`): 🔴 0 · 🟡 3, 판정 "수정 필요" — 셋 다 코드 수정이 아니라 사람 확인 · 결정이라 이 PR에서 고친 것 없음.
+  - 🟡1 다른 작업 파일 상태 변경: 사람이 계획 승인 때(2026-12-16) 직접 지시한 범위(병합된 T-001~T-004 · T-007 · T-009 → 완료). 결정(사람) 칸에 옮길지는 사람이.
+  - 🟡2 "사람이 정할 것"의 CLAUDE.md 문구: 사람이 승인 때 "제안한 문구 그대로"라고 답함. 체크는 사람 칸이라 Code가 하지 않음.
+  - 🟡3 4-1에서 지운 줄의 diff가 PR #8 화면 · `fe4dc9e` 에 남음. 이력을 고쳐도 GitHub PR 참조에는 남을 수 있음(확인 안 함) → T-011 범위에 넣을지 사람이.
+- 남은 것: 위 🟡 세 가지 사람 결정 뒤 다시 reviewer 리뷰 → "문제 없음"이면 상태 `검토` · Ready(사람 승인). 병합 뒤 launchd 설치와 동작 확인 1~9 는 사람이(사람 검토 칸).
 - 검증: scripts/check.sh → CHECK_PASS
 
 ## 사람 검토
