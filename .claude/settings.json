@@ -13,6 +13,12 @@
       "Bash(scripts/check.sh)",
       "Bash(./scripts/check.sh)"
     ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr ready:*)",
+      "Bash(gh pr merge:*)"
+    ],
     "deny": [
       "Bash(git push --force:*)",
       "Bash(git push --force-with-lease:*)",

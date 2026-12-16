@@ -260,3 +260,14 @@ def test_stop_shows_all_reasons_at_once(tmp_path):
     reason = out["reason"]
     assert "`검증:` 줄이 없습니다" in reason and "AI 보고" in reason and "`대기`" in reason
     assert reason.count("\n- ") == 2  # 세 이유가 한 번에(목록 세 줄)
+
+
+# ---------------------------------------------------------------- settings.json 권한(T-010)
+
+
+def test_settings_ask_human_for_push_and_pr_and_keep_force_push_denied():
+    settings = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
+    perms = settings["permissions"]
+    assert {"Bash(git push:*)", "Bash(gh pr create:*)", "Bash(gh pr ready:*)", "Bash(gh pr merge:*)"} <= set(perms["ask"])
+    assert {"Bash(git push --force:*)", "Bash(git push --force-with-lease:*)", "Bash(git push -f:*)"} <= set(perms["deny"])
+    assert not any(rule.startswith(("Bash(git push", "Bash(gh pr")) for rule in perms["allow"])
