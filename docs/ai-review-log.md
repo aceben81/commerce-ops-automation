@@ -169,6 +169,18 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **재발 방지**: `tests/test_lambda_runtime.py` — 404 를 돌려주는 로컬 서버로 예외 · traceback 에 URL 없음(고치기 전 코드로 실패 확인), 필터가 메시지 · 인자 · traceback · stack_info · 자식 로거에 적용되고 멱등인지, URL 을 담은 예상 밖 예외도 로그는 가려지고 Lambda 오류에는 없는지. 필터를 처음 만들 때 정규식이 이미 가린 자리를 다시 걸러 `[REDACTED]]` 가 되는 것을 이 시험에서 찾아 고침
 - **근거**: 커밋 `1cdafa1` · `b6413ed`(PR #7)
 
+### 23. 공통 가리기 필터가 정상 로그까지 가리고, 로그 호출 실패를 호출한 쪽에 던짐 (T-007 · PR #7)
+- **무엇이 틀렸나**
+  - 22번에서 단 필터의 정규식이 `/services/` 뒤를 모두 지워, traceback 의 `File "/var/task/app/services/alerts.py"` 가 `…/services/[REDACTED]` 로 바뀌었다. 업무 로직 실패 때 어느 파일인지 알 수 없게 된다
+  - 필터 안에서 `record.getMessage()` 를 불러, 인자 개수가 틀린 로그 호출 한 줄이 호출한 쪽에 `TypeError` 를 던졌다. 원래 logging 은 "--- Logging error ---" 만 찍고 계속 돈다 — Lambda 작업 전체가 멈출 수 있었다
+  - `exc_text` 만 가리고 `exc_info` 는 그대로라, `exc_info` 를 직접 읽는 포매터(Lambda JSON 로그 형식)에는 원래 예외 메시지가 나간다(지금 템플릿은 Text 라 영향 없음)
+- **어떻게 찾았나**: **AI 자체 점검** — reviewer 에이전트가 PR #7 3차 리뷰에서 🟡 2건으로 지적. 두 가지 모두 로컬에서 재현
+- **시험이 놓친 이유**: 필터 시험의 traceback 프레임이 `tests/` · `app/jobs.py` 뿐이라 `/services/` 가 든 소스 경로를 지나가지 않았다. 시험이 "가려야 할 것이 가려지는가"만 보고 "가리면 안 되는 것이 남는가"를 보지 않았다. 로그 호출이 잘못된 경우도 시험하지 않았다
+- **어떻게 고쳤나**: 사람 지시(2026-12-16) — 정규식을 `hooks.slack.com/services/<세 조각>` 만 잡게 좁힘(대소문자 무시) · `getMessage()` 를 try 로 감싸 실패하면 레코드를 건드리지 않고 원래 logging 동작에 맡김 · `exc_info` 는 바꾸지 않고 "Text 로그 형식에서만 가린다"는 범위를 `app/log_redact.py` · `docs/deploy.md` 에 적음
+- **재발 방지**: `tests/test_lambda_runtime.py` — 웹훅 모양만 가리고 소스 경로 · 다른 호스트 `/services/` 는 남는지, `app/services/alerts.py` 프레임이 traceback 에 그대로 남는지, 인자가 틀린 로그 호출이 예외를 던지지 않고 다음 로그는 계속 가려지는지(세 시험 모두 고치기 전 코드로 실패 확인). `tests/test_deploy_config.py` — 템플릿이 JSON 로그 형식을 쓰지 않는지
+- **남은 한계**: 인자가 틀린 로그 호출은 필터를 건너뛰므로 그 인자에 웹훅 URL 이 있으면 logging 의 "Logging error" 출력에 그대로 나간다. 시험용 로컬 서버 주소(`127.0.0.1/services/…`)는 이제 가리지 않는다 — 실제 웹훅이 아니며, 그 경로의 시험은 로거 수준 · `SlackSendError` 로 막히는지를 본다
+- **근거**: 커밋 `6d8f879`(PR #7)
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): fifty2nd judge·auto 구조에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->
