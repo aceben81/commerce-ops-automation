@@ -1,7 +1,7 @@
 # T-010 작업 파일 흐름 — 틀 보강 · Stop 훅 확장 · 이름 검사 · push/PR 사람 승인
 
 - 받는 곳: Claude Code
-- 상태: 대기 — T-007(PR 7) 병합 뒤, **T-006보다 먼저**
+- 상태: 진행 — T-007(PR 7) 병합 확인(2026-12-16), **T-006보다 먼저**
 - 가지: feature/T-010-task-file-workflow → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱(기획) · 2026-12-16 — 사람 요청 "이 프로젝트에도 relay, 복붙 없이"
 - 관련: T-001(Stop 훅 · 작업 틀), T-009(리뷰 흐름), 다음 T-006
@@ -86,11 +86,31 @@
 - [ ] CLAUDE.md에 더할 두 줄 문구
 
 ## AI 보고
-
+- 2026-12-16 시작: main 받아 `feature/T-010-task-file-workflow` 가지, 작업 파일 첫 커밋 `10381bd`. 계획 보고 → 사람 승인(1번은 사람 지시로 바꿈) 뒤 구현.
+- 상태 정리 `ecd3c84`: 병합된 T-001~T-004 · T-007 · T-009 → `완료`. T-006 · T-008 은 저장소 어느 가지에도 작업 파일이 없어 바꿀 것 없음(앱이 만들 때 `보류 — T-011 뒤` / `보류 — 선택 작업` 으로).
+- 1 작업 틀 `2d1ee4c` · 작업 README `2b27b9d`: 할 일 칸 · 상태 규칙(`보류` 추가) · AI 보고 금지 항목 · `gh auth status` 완료 기준 · 흐름 세 줄 · relay 설치/끄기/정리.
+- 2 Stop 훅 `c194e31`: `cwd` 의 `feature/T-NNN-*` 가지 → 작업 파일의 빈 AI 보고 · `대기` 상태를 `검증:` 조건과 합쳐 한 번에 막음. 시험 7가지(경우별 매개변수 포함 10개) — 고치기 전 훅으로 막아야 하는 4개 실패 확인.
+- 3·4 이름 검사 · pre-commit `11b7767`: `scripts/check_names.sh`(기본 · `--staged` · `--history`), 출력은 파일:줄 · 건수만(경로에 이름이 있으면 경로도 가림), CI · 목록 없음 SKIP, 권한 경고. `check.sh` 에 names 단계. 시험 11개는 가짜 단어만. 이 PR의 커밋부터 pre-commit 이 실제로 돌아 매번 `names: 0건`.
+- 4-1 `fe4dc9e`: `docs/ai-review-log.md` 끝 TODO 한 줄을 일반 표현으로 → 작업 폴더 `names: 0건`. `--history` 는 2건: `8c5da82`(넣은 줄)와 `fe4dc9e`(이번에 지운 줄이 diff 에 남음) — 둘 다 같은 줄, T-011 에서 처리.
+- 5 승인 `8238b66`: `permissions.ask` 에 `git push` · `gh pr create` · `gh pr ready` · `gh pr merge`, force 거부 유지. pre-push 가 gh 활성 계정이 aceben81 이 아니면 막음(gh 없으면 경고). 시험 5개.
+- 5-1 relay `52faacf`: `scripts/relay.py` · `deploy/mac/com.commerce-ops.relay.plist.example`. 시험 19개(창 띄우기는 가짜, git 은 임시 origin 으로 실제). 시스템 python 3.9 에서도 동작 확인.
+- 6·7 `7918717`: CLAUDE.md 두 줄(승인 문구 그대로) · README 한 줄.
+- push 전 `gh auth status` 활성 계정: aceben81.
+- 남은 것: reviewer 리뷰 · Ready 는 사람 승인. 병합 뒤 launchd 설치와 동작 확인 1~9 는 사람이(사람 검토 칸).
+- 검증: scripts/check.sh → CHECK_PASS
 
 ## 사람 검토
 <!-- PR에서 본 것 · 고친 것(있으면 review: 커밋) -->
 
 
 ## AI가 정한 것
+- 승인 설정은 `permissions.ask`, 규칙 `Bash(<명령>:*)`. 공식 문서(code.claude.com/docs/en/permissions): 순서는 deny → ask → allow, ask · deny 규칙은 복합 명령의 하위 명령 하나만 맞아도 적용. 한계: `git -C <dir> push` 처럼 앞에 옵션이 붙으면 이 접두어와 안 맞는다 — pre-push 계정 확인이 한 겹 더.
+- Stop 훅은 훅 입력의 `cwd` 로만 저장소를 찾는다(없으면 작업 파일 검사 안 함). 테스트 실행 폴더의 가지가 기존 시험 결과를 바꾸지 않게.
+- relay 는 상태 칸이 정확히 `대기`(뒤에 설명 없음)일 때만 집는다 — `대기 — 조건` 은 안 집음(조건부는 `보류 — 이유`). 진행 여부는 첫 단어로 본다.
+- relay worktree 위치는 `<저장소 부모>/commerce-ops-wt/T-NNN`(이 맥에서는 `~/Documents/codes/commerce-ops-wt/T-NNN`).
+- relay 는 집을 것이 없거나 `relay.off` 일 때 로그를 남기지 않는다(5분마다 로그가 쌓이지 않게). git · 창 띄우기가 실패하면 잠금을 남겨 되풀이하지 않는다.
+- `--cleanup` 은 메인 폴더 작업 파일이 아직 `대기` 면 거절한다(잠금을 지우면 다음 주기에 또 집으므로). 가지는 지우지 않는다.
+- 이름 검사는 경로에 이름이 들어 있으면 경로도 `(이름이 걸린 경로)` 로 가린다. `--history` 는 diff 의 추가 · 삭제 줄 둘 다, 커밋 메시지 · 작성자 · 커미터도 본다.
+- `check.sh` 에 이름 검사(기본 모드) 단계를 넣었다(CI 에서는 스스로 SKIP).
+- pre-push 의 계정 확인은 gh 활성 계정만 본다. git 자격 증명(키체인)이 다른 계정이면 잡지 못한다(훅 주석에 적음).
 
