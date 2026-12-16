@@ -199,4 +199,5 @@ GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 - [scripts/check.sh](scripts/check.sh): ruff · pytest · gitleaks 를 한 번에 돌리고 마지막 줄 `CHECK_PASS` / `CHECK_FAIL <단계>` (처음 준비는 [scripts/setup-dev.sh](scripts/setup-dev.sh))
 - [.github/pull_request_template.md](.github/pull_request_template.md): AI가 만든 범위 · 사람이 확인한 것 · 사람이 고친 것 · check 마지막 줄
 - [docs/tasks/](docs/tasks/): 작업 지시 파일(T-NNN) — 지시는 앱, 구현은 Claude Code, 검토 · 병합은 사람
+- 작업 파일 흐름: 앱이 계획(작업 파일) → Code가 구현하고 작업 파일의 상태 · AI 보고 칸 갱신 → reviewer 리뷰 → 사람이 병합. push · PR 만들기 · Ready · 병합은 사람 승인, 커밋 전 gitleaks · 이름 검사([pre-commit](.githooks/pre-commit)), 자동 창 띄우기는 [relay](docs/tasks/README.md#자동-실행relay-맥-전용)
 - PR 흐름: Draft PR → [reviewer 에이전트](.claude/agents/reviewer.md)(읽기 전용, [전용 훅](.claude/hooks/reviewer_bash_guard.py)으로 Bash 허용 목록만)가 리뷰 코멘트 → 고칠 것 반영 → Ready → 사람이 확인 · 병합
