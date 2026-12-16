@@ -1,7 +1,7 @@
 # T-004 챗봇 평가 세트 30개 + eval 스크립트 + README 표
 
 - 받는 곳: Claude Code
-- 상태: 대기 — T-003 병합 뒤
+- 상태: 완료
 - 가지: feature/T-004-eval → PR
 - 만든 곳: Claude 앱(기획) · 2026-12-14 — plan.md "순서" 4번
 

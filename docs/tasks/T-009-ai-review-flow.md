@@ -1,7 +1,7 @@
 # T-009 AI 리뷰 흐름 — Draft PR → 읽기 전용 리뷰 에이전트 → 사람 병합
 
 - 받는 곳: Claude Code
-- 상태: 대기 — T-005 PR부터 이 흐름을 쓴다. 로컬은 이미 `feature/T-005-ops-automation` 가지에 있음(2026-12-14 12:4x 확인) → T-005 PR은 **Draft로만** 올려 두고, T-009를 main 기준 새 가지에서 만들어 먼저 병합한 뒤 reviewer로 T-005를 리뷰한다.
+- 상태: 완료
 - 가지: feature/T-009-ai-review-flow → PR
 - 만든 곳: Claude 앱(기획) · 2026-12-14 — 사람 요청 "커밋 → PR 전에 리뷰 한 번 → 문제 없으면 PR, 있으면 수정"
 
