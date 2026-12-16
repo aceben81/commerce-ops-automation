@@ -7,7 +7,8 @@
 - 이미 한 번 막힌 뒤(stop_hook_active)는 통과 — 무한 반복 방지
 - 질문·답변만 한 세션은 막지 않는다.
 - 작업 파일(T-010): 훅 입력의 `cwd` 저장소가 `feature/T-NNN-*` 가지이고 `docs/tasks/T-NNN-*.md` 가 있으면,
-  파일을 바꾼 세션에서 그 파일의 "## AI 보고" 칸이 비었거나(주석 · 빈 줄만) 상태가 아직 `대기`여도 막는다.
+  파일을 바꾼 세션에서 그 파일의 "## AI 보고" 칸이 비었거나(주석 · 빈 줄만) 상태가 아직 `대기`이거나
+  "## 다음 지시" 칸에 `[ ]` 항목(들여쓰지 않은 `- [ ]` 줄)이 남아 있어도 막는다.
   이유는 `검증:` 조건과 합쳐 한 번에 보여 준다. `cwd` 가 없거나 작업 파일을 못 찾으면 기존 동작만.
 표준 라이브러리만 쓴다.
 """
@@ -164,6 +165,15 @@ def report_is_empty(text: str) -> bool:
     return not (m and m.group(1).strip())
 
 
+def open_next_items(text: str) -> int:
+    """`## 다음 지시` 칸에서 아직 체크하지 않은 항목(들여쓰지 않은 `- [ ]` 줄) 수."""
+    body = HTML_COMMENT.sub("", text)
+    m = re.search(r"^##\s*다음 지시\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
+    if not m:
+        return 0
+    return sum(1 for line in m.group(1).splitlines() if re.match(r"^-\s*\[ \]", line))
+
+
 def task_file_reasons(cwd: str | None) -> list[str]:
     path = find_task_file(cwd)
     if path is None:
@@ -178,6 +188,12 @@ def task_file_reasons(cwd: str | None) -> list[str]:
         reasons.append(f'작업 파일 {rel} 의 "## AI 보고" 칸이 비어 있습니다. 한 일 · 커밋 · 남은 것과 `검증:` 줄을 적으세요.')
     if task_status(text) == "대기":
         reasons.append(f"작업 파일 {rel} 의 상태가 아직 `대기` 입니다. 시작했으면 `진행`(Ready 준비가 되면 `검토`)으로 바꾸세요.")
+    left = open_next_items(text)
+    if left:
+        reasons.append(
+            f'작업 파일 {rel} 의 "## 다음 지시"에 체크하지 않은 항목이 {left}개 남았습니다. '
+            "마친 항목은 [x] 로, 못 하면 AI 보고에 이유를 적고 상태를 `보류 — 이유` 로 두세요."
+        )
     return reasons
 
 

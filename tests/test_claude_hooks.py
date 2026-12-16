@@ -204,14 +204,17 @@ TASK_TEMPLATE = """# T-123 시험 작업
 """
 
 
-def task_repo(tmp_path: Path, status: str = "진행", report: str = "", branch: str = "feature/T-123-demo") -> Path:
+def task_repo(
+    tmp_path: Path, status: str = "진행", report: str = "", branch: str = "feature/T-123-demo", next_block: str = ""
+) -> Path:
     repo = tmp_path / "repo"
     (repo / "docs" / "tasks").mkdir(parents=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init")
     if branch != "main":
         git(repo, "switch", "-q", "-c", branch)
-    (repo / "docs" / "tasks" / "T-123-demo.md").write_text(TASK_TEMPLATE.format(status=status, report=report), encoding="utf-8")
+    text = TASK_TEMPLATE.format(status=status, report=report).replace("## AI 보고\n", next_block + "## AI 보고\n")
+    (repo / "docs" / "tasks" / "T-123-demo.md").write_text(text, encoding="utf-8")
     return repo
 
 
@@ -260,6 +263,30 @@ def test_stop_shows_all_reasons_at_once(tmp_path):
     reason = out["reason"]
     assert "`검증:` 줄이 없습니다" in reason and "AI 보고" in reason and "`대기`" in reason
     assert reason.count("\n- ") == 2  # 세 이유가 한 번에(목록 세 줄)
+
+
+@pytest.mark.parametrize(
+    ("next_block", "blocked"),
+    [
+        ("## 다음 지시\n<!-- [ ] 주석 안은 세지 않음 -->\n- [x] 끝남\n- [ ] 남음\n\n", True),
+        ("## 다음 지시\n- [x] 끝남\n  - [ ] 하위 설명 줄은 항목 아님\n- [X] 끝남 둘\n\n", False),
+        ("", False),
+    ],
+)
+def test_stop_blocks_when_next_instructions_left(tmp_path, next_block, blocked):
+    repo = task_repo(tmp_path, report="- 한 일", next_block=next_block)
+    out = stop(tmp_path, [CHANGED, text(VERIFIED)], cwd=repo)
+    if blocked:
+        assert out is not None and out["decision"] == "block"
+        assert "다음 지시" in out["reason"] and "1개" in out["reason"]
+    else:
+        assert out is None
+
+
+def test_stop_merges_next_instruction_reason_with_others(tmp_path):
+    repo = task_repo(tmp_path, status="대기", next_block="## 다음 지시\n- [ ] 남음\n\n")
+    out = stop(tmp_path, [CHANGED, text("고쳤습니다.")], cwd=repo)
+    assert out is not None and out["reason"].count("\n- ") == 3  # 검증 · 보고 · 대기 · 다음 지시 네 이유가 한 번에
 
 
 # ---------------------------------------------------------------- settings.json 권한(T-010)
