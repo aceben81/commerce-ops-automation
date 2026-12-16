@@ -37,6 +37,7 @@ TASK_ID = re.compile(r"^T-\d+$")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 STATUS_LINE = re.compile(r"^\s*-\s*상태:(.*)$", re.MULTILINE)
 NEXT_HEADING = "## 다음 지시"
+MAX_RESUME_TRIES = 3  # 같은 다음 지시로 창 · 알림이 실패해도 다시 시도하는 최대 횟수
 CHECK_ITEM = re.compile(r"^(\s*-\s*\[)([ xX])(\]\s*)(.*)$")
 
 
@@ -301,8 +302,13 @@ def _has_new_instructions(cfg: Config, task: Task) -> bool:
     main_body = next_section(task.path.read_text(encoding="utf-8"))
     if not main_body.strip():
         return False
-    if read_lock(cfg.state_dir / f"{task.task_id}.lock").get("handed") == section_hash(main_body):
+    lock_values = read_lock(cfg.state_dir / f"{task.task_id}.lock")
+    current = section_hash(main_body)
+    if lock_values.get("handed") == current:
         return False
+    failed_hash, _, failed_count = lock_values.get("failed", "").partition(":")
+    if failed_hash == current and failed_count.isdigit() and int(failed_count) >= MAX_RESUME_TRIES:
+        return False  # 같은 지시로 여러 번 실패: 사람이 확인할 때까지(지시를 바꾸거나 잠금의 failed 줄을 지움) 멈춘다
     wt_file = _worktree_task_file(cfg, task)
     wt_body = next_section(wt_file.read_text(encoding="utf-8")) if wt_file.is_file() else ""
     return pending_count(merge_next_section(main_body, wt_body)) > 0
@@ -372,13 +378,27 @@ def _resume(cfg: Config, task: Task, launcher: Launcher, now: dt.datetime | None
             launcher(build_launch_command(worktree, task.task_id, prompt))
             how = f"창 띄움 · worktree {worktree}"
     except (OSError, subprocess.SubprocessError):
-        # 넘긴 것으로 적지 않는다 → 다음 주기에 다시 시도한다(worktree 사본의 다음 지시 칸은 이미 옮겨져 있어도 같은 결과).
-        log(cfg, f"실패 {task.task_id}(이어 받기): 창 · 알림 실패 — 다음 주기에 다시 시도", now)
+        # 넘긴 것으로 적지 않고 실패 횟수만 센다 → 같은 지시는 MAX_RESUME_TRIES 번까지 다음 주기에 다시 시도한다.
+        # 로그는 첫 실패와 멈출 때만 남긴다(5분마다 쌓이지 않게).
+        lock = cfg.state_dir / f"{task.task_id}.lock"
+        values = read_lock(lock)
+        current = section_hash(main_body)
+        failed_hash, _, failed_count = values.get("failed", "").partition(":")
+        count = (int(failed_count) if failed_hash == current and failed_count.isdigit() else 0) + 1
+        values["failed"] = f"{current}:{count}"
+        write_lock(lock, values)
+        if count == 1:
+            log(cfg, f"실패 {task.task_id}(이어 받기): 창 · 알림 실패 — 다음 주기에 다시 시도", now)
+        elif count >= MAX_RESUME_TRIES:
+            log(
+                cfg, f"멈춤 {task.task_id}(이어 받기): {count}번 실패 — 사람이 확인(지시를 고치거나 잠금의 failed 줄을 지움)", now
+            )
         return None
     # 창 · 알림이 성공한 뒤에만 넘긴 것으로 적는다(같은 지시를 두 번 넘기지 않게).
     lock = cfg.state_dir / f"{task.task_id}.lock"
     values = read_lock(lock)
     values.update({"handed": section_hash(main_body), "resumed": _now(now)})
+    values.pop("failed", None)
     write_lock(lock, values)
     log(cfg, f"이어 받기 {task.task_id}: {how}", now)
     return task.task_id

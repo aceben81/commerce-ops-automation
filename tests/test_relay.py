@@ -315,6 +315,28 @@ def test_failed_resume_is_retried_next_cycle(cfg):  # AI 리뷰 3차 🟡3
     assert len(launcher.calls) == 1
 
 
+def test_failed_resume_stops_after_max_tries_and_logs_twice(cfg):  # AI 리뷰 4차 🟡
+    main, _ = started(cfg)
+    write_next(main)
+    tries = []
+
+    def broken(cmd):
+        tries.append(cmd)
+        raise subprocess.CalledProcessError(1, cmd)
+
+    before = log_text(cfg).count("\n")
+    for _ in range(relay.MAX_RESUME_TRIES + 3):
+        assert relay.run_once(cfg, broken, window_open=lambda _: False) is None
+    assert len(tries) == relay.MAX_RESUME_TRIES  # 그 뒤로는 시도하지 않는다
+    new_log = log_text(cfg).splitlines()[before:]
+    assert len(new_log) == 2 and "다시 시도" in new_log[0] and "멈춤 T-012" in new_log[1]
+    # 앱이 지시를 고치면(새 해시) 다시 시도한다
+    main.write_text(main.read_text(encoding="utf-8").replace("- [ ] 일 둘", "- [ ] 일 둘(고침)"), encoding="utf-8")
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) == "T-012"
+    assert "failed" not in relay.read_lock(cfg.state_dir / "T-012.lock")
+
+
 def test_code_running_in_reads_lsof_cwd_only(tmp_path, monkeypatch):
     wt = tmp_path / "wt" / "T-012"
     wt.mkdir(parents=True)
