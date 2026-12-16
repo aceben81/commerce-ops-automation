@@ -66,7 +66,7 @@ def log_text(cfg) -> str:
 def test_picks_one_waiting_task_and_prepares_worktree(cfg):
     add_task(cfg, "T-012-demo.md", "- 상태: 대기 <!-- 대기 · 진행 · 검토 · 완료 · 보류 -->")
     launcher = FakeLauncher()
-    assert relay.run_once(cfg, launcher) == "T-012"
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) == "T-012"
     wt = cfg.worktree_root / "T-012"
     assert git(wt, "rev-parse", "--abbrev-ref", "HEAD").strip() == "feature/T-012-demo"
     assert git(wt, "rev-parse", "HEAD") == git(cfg.repo, "rev-parse", "origin/main")
@@ -76,10 +76,11 @@ def test_picks_one_waiting_task_and_prepares_worktree(cfg):
     assert (cfg.state_dir / "T-012.lock").exists()
     assert len(launcher.calls) == 1
     assert "집음 T-012" in log_text(cfg)
-    # 다음 주기: 잠금이 있으므로 또 띄우지 않는다(한 번에 한 작업)
-    assert relay.run_once(cfg, launcher) is None
+    # 다음 주기: 자기 잠금이 있고 이어 받을 지시가 없으므로 또 띄우지 않고, 로그도 쌓지 않는다(한 번에 한 작업)
+    before = log_text(cfg)
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
     assert len(launcher.calls) == 1
-    assert "건너뜀 T-012: 잠금 있음" in log_text(cfg)
+    assert log_text(cfg) == before
 
 
 def test_does_nothing_while_a_task_is_in_progress(cfg):
@@ -168,3 +169,137 @@ def test_cleanup_removes_worktree_and_lock_but_keeps_branch(cfg):
     assert not (cfg.worktree_root / "T-012").exists() and not (cfg.state_dir / "T-012.lock").exists()
     assert "feature/T-012-demo" in git(cfg.repo, "branch", "--list", "feature/T-012-demo")
     assert relay.cleanup(cfg, "../x") == 2
+
+
+# ---- 이어 받기(T-010 다음 지시 B)
+
+NEXT = "## 다음 지시\n<!-- 앱이 쓴다 -->\n- [ ] 일 하나\n  - 하위 설명 [ ] 은 항목이 아님\n- [ ] 일 둘\n\n"
+
+
+def started(cfg, launcher=None) -> tuple[Path, Path]:
+    """새로 집기까지 마친 상태(메인 폴더 작업 파일은 그대로 `대기`, worktree 사본은 Code 가 진행 → 검토 로 바꾼 뒤)."""
+    main = add_task(cfg, "T-012-demo.md", "- 상태: 대기")
+    assert relay.run_once(cfg, launcher or FakeLauncher(), window_open=lambda _: False) == "T-012"
+    wt_file = cfg.worktree_root / "T-012" / "docs" / "tasks" / "T-012-demo.md"
+    wt_file.write_text(task_text("- 상태: 검토") + "- Code 가 쓴 보고 줄\n", encoding="utf-8")
+    return main, wt_file
+
+
+def write_next(main: Path, next_block: str = NEXT) -> None:
+    text = main.read_text(encoding="utf-8")
+    main.write_text(text.replace("## AI 보고\n", next_block + "## AI 보고\n"), encoding="utf-8")
+
+
+def branches(cfg) -> str:
+    return git(cfg.repo, "branch", "--list")
+
+
+def test_resume_picks_new_instructions_without_new_branch(cfg):
+    main, wt_file = started(cfg)
+    before = branches(cfg)
+    write_next(main)
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) == "T-012"  # 자기 잠금은 막지 않는다
+    assert branches(cfg) == before  # 새 가지 · worktree 없음
+    assert len(launcher.calls) == 1
+    shell = launcher.calls[0][2]
+    assert "claude 'T-012 다음 지시 해'" in shell and str(cfg.worktree_root / "T-012") in shell
+    for risky in ("--dangerously-skip-permissions", "--permission-mode", "bypassPermissions", "acceptEdits"):
+        assert risky not in " ".join(launcher.calls[0])
+    wt = wt_file.read_text(encoding="utf-8")
+    assert "- [ ] 일 하나" in wt and "- Code 가 쓴 보고 줄" in wt and "- 상태: 검토" in wt  # 다음 지시만 옮기고 보고는 그대로
+    assert "이어 받기 T-012" in log_text(cfg)
+    # 같은 지시는 두 번 넘기지 않는다
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
+    assert len(launcher.calls) == 1
+
+
+def test_resume_keeps_items_already_done_in_worktree(cfg):
+    main, wt_file = started(cfg)
+    wt_file.write_text(
+        wt_file.read_text(encoding="utf-8").replace("## AI 보고\n", "## 다음 지시\n- [x] 일 하나\n\n## AI 보고\n"),
+        encoding="utf-8",
+    )
+    write_next(main)  # 앱은 메인 폴더에 `[ ] 일 하나` 를 그대로 둔 채 `일 둘` 을 더함
+    assert relay.run_once(cfg, FakeLauncher(), window_open=lambda _: False) == "T-012"
+    wt = wt_file.read_text(encoding="utf-8")
+    assert "- [x] 일 하나" in wt and "- [ ] 일 둘" in wt
+
+
+@pytest.mark.parametrize(
+    "next_block",
+    ["", "## 다음 지시\n<!-- 주석만 -->\n\n", "## 다음 지시\n- [x] 끝난 일\n  - [ ] 하위 줄은 세지 않음\n\n"],
+)
+def test_no_resume_without_open_items(cfg, next_block):
+    main, _ = started(cfg)
+    write_next(main, next_block)
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
+    assert launcher.calls == []
+
+
+def test_no_resume_when_items_already_done_in_worktree(cfg):
+    main, wt_file = started(cfg)
+    wt_file.write_text(
+        wt_file.read_text(encoding="utf-8").replace("## AI 보고\n", "## 다음 지시\n- [x] 일 하나\n- [x] 일 둘\n\n## AI 보고\n"),
+        encoding="utf-8",
+    )
+    write_next(main)
+    assert relay.run_once(cfg, FakeLauncher(), window_open=lambda _: False) is None
+
+
+@pytest.mark.parametrize("blocker", ["other_lock", "other_running"])
+def test_no_resume_while_other_task_locked_or_running(cfg, blocker):
+    main, _ = started(cfg)
+    write_next(main)
+    if blocker == "other_lock":
+        (cfg.state_dir / "T-005.lock").write_text("x", encoding="utf-8")
+    else:
+        add_task(cfg, "T-020-other.md", "- 상태: 진행")
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
+    assert launcher.calls == []
+    assert "건너뜀 T-012(이어 받기)" in log_text(cfg)
+
+
+def test_no_resume_while_worktree_task_in_progress(cfg):
+    main, wt_file = started(cfg)
+    wt_file.write_text(task_text("- 상태: 진행"), encoding="utf-8")
+    write_next(main)
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
+    assert launcher.calls == [] and "아직 진행" in log_text(cfg)
+
+
+def test_resume_only_notifies_when_window_open(cfg):
+    main, _ = started(cfg)
+    write_next(main)
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: True) == "T-012"
+    [cmd] = launcher.calls
+    assert "display notification" in cmd[2] and "do script" not in " ".join(cmd)  # 새 창 없음, 열린 창에 입력도 안 함
+    assert "알림만" in log_text(cfg)
+
+
+def test_other_task_waits_while_one_is_locked(cfg):
+    started(cfg)
+    add_task(cfg, "T-013-next.md", "- 상태: 대기")
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
+    assert launcher.calls == [] and "건너뜀 T-013: 잠금 있음(T-012)" in log_text(cfg)
+
+
+def test_code_running_in_reads_lsof_cwd_only(tmp_path, monkeypatch):
+    wt = tmp_path / "wt" / "T-012"
+    wt.mkdir(parents=True)
+    root = str(wt.resolve())
+    out = f"p1\nczsh\nn{root}\np2\ncclaude\nn{root}/sub\np3\ncclaude\nn{root}-other\n"
+
+    def fake_run(cmd, **kw):
+        assert cmd[0] == "lsof"
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(relay.subprocess, "run", fake_run)
+    assert relay.code_running_in(wt) is True
+    out = f"p1\nczsh\nn{root}\np3\ncclaude\nn{root}-other\n"  # 셸만 남았거나 다른 폴더의 claude
+    assert relay.code_running_in(wt) is False

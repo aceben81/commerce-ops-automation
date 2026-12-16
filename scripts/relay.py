@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """relay: 상태가 정확히 `대기`인 작업 파일 하나를 집어 Claude Code 창을 띄운다(맥 전용, launchd 가 5분마다 부름).
 
-- 읽는 곳: 이 저장소의 docs/tasks/T-NNN-*.md 만. 번호순으로 한 개만 집는다.
-- 아무것도 하지 않는 경우: relay.off 파일이 있음 · 잠금 파일이 하나라도 있음 · 상태가 `진행`인 작업이 있음 (한 번에 한 작업).
-- 집으면: 잠금 → `git worktree add`(origin/main 기준, 저장소 밖 폴더 · feature/T-NNN-* 가지) → 작업 파일 복사
-  → Terminal 창에서 `claude "T-NNN 해"`. 권한 모드는 기본(옵션 없음). 상태를 `진행`으로 바꾸는 것은 Code 가 한다.
+- 읽는 곳: 이 저장소(메인 폴더)의 docs/tasks/T-NNN-*.md 만. 번호순으로 한 개만 집는다.
+- 아무것도 하지 않는 경우: relay.off 파일이 있음 · 다른 작업의 잠금이 있음 · 다른 작업이 `진행` (한 번에 한 작업).
+- 새로 집기(그 작업의 잠금 없음): 잠금 → `git worktree add`(origin/main 기준, 저장소 밖 폴더 · feature/T-NNN-* 가지)
+  → 작업 파일 복사 → Terminal 창에서 `claude "T-NNN 해"`. 권한 모드는 기본(옵션 없음). 상태를 `진행`으로 바꾸는 것은 Code 가 한다.
+- 이어 받기(그 작업의 잠금 · worktree 가 있음 + 메인 폴더 작업 파일 "## 다음 지시"에 아직 넘기지 않은 `[ ]` 항목):
+  새 가지 · worktree 없이, 메인 폴더의 "## 다음 지시" 칸만 worktree 작업 파일에 옮긴다(다른 칸 · worktree 쪽 `[x]` 는 그대로).
+  그 worktree 에서 Code 가 돌고 있으면 새 창 없이 맥 알림만, 아니면 `claude "T-NNN 다음 지시 해"` 창.
+  worktree 작업 파일 상태가 `진행` 이면 넘기지 않는다. 넘긴 지시 칸의 해시를 잠금 파일에 적어 같은 지시를 두 번 넘기지 않는다.
 - 정리(사람, 병합 뒤): `scripts/relay.py --cleanup T-NNN` — worktree(강제 아님) · 잠금만 지운다. 가지는 남긴다.
 - 로그: 언제 · 어떤 T · 건너뛴 이유만(작업 내용 · 비밀값 없음).
-- 다른 프로젝트와 라벨 · 로그 · 잠금 · 폴더를 공유하지 않는다(모두 commerce-ops 전용 경로).
+- 다른 프로젝트와 라벨 · 로그 · 잠금 · 폴더를 공유하지 않는다(모두 commerce-ops 전용 경로). 창 확인은 이 worktree 를
+  작업 폴더로 둔 프로세스만 보고, 다른 창 · 프로세스는 건드리지 않는다.
 표준 라이브러리만 쓴다.
 """
 
@@ -15,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import os
 import re
 import shlex
@@ -30,6 +36,8 @@ TASK_NAME = re.compile(r"^(T-\d+)-[^/]+\.md$")
 TASK_ID = re.compile(r"^T-\d+$")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 STATUS_LINE = re.compile(r"^\s*-\s*상태:(.*)$", re.MULTILINE)
+NEXT_HEADING = "## 다음 지시"
+CHECK_ITEM = re.compile(r"^(\s*-\s*\[)([ xX])(\]\s*)(.*)$")
 
 
 @dataclass(frozen=True)
@@ -68,8 +76,7 @@ class Task:
 
     @property
     def first_word(self) -> str:
-        words = re.split(r"[\s—(]+", self.status, maxsplit=1)
-        return words[0] if words else ""
+        return first_word(self.status)
 
 
 def read_status(text: str) -> str:
@@ -97,9 +104,89 @@ def is_waiting(task: Task) -> bool:
     return task.status == "대기"
 
 
-def build_launch_command(worktree: Path, task_id: str) -> list[str]:
-    """Terminal 새 창에서 worktree 로 들어가 `claude "T-NNN 해"` 를 실행하는 osascript 명령. 권한 모드 옵션은 붙이지 않는다."""
-    shell = f"cd {shlex.quote(str(worktree))} && claude {shlex.quote(f'{task_id} 해')}"
+def first_word(status: str) -> str:
+    words = re.split(r"[\s—(]+", status, maxsplit=1)
+    return words[0] if words else ""
+
+
+def _section_span(text: str, heading: str) -> tuple[int, int] | None:
+    """`heading` 줄 다음부터 다음 `## ` 머리줄 앞까지의 글자 범위. 칸이 없으면 None."""
+    m = re.search(rf"^{re.escape(heading)}[ \t]*$", text, re.MULTILINE)
+    if not m:
+        return None
+    body_start = m.end() + 1 if m.end() < len(text) else m.end()
+    nxt = re.search(r"^##\s", text[body_start:], re.MULTILINE)
+    return body_start, (body_start + nxt.start()) if nxt else len(text)
+
+
+def next_section(text: str) -> str:
+    """ "## 다음 지시" 칸 본문(없으면 빈 문자열)."""
+    span = _section_span(text, NEXT_HEADING)
+    return text[span[0] : span[1]] if span else ""
+
+
+def _items(body: str) -> list[tuple[bool, str]]:
+    """주석을 뺀 본문의 체크 항목 (체크됨, 항목 글).
+    들여쓴 하위 줄은 항목이 아니다."""
+    out = []
+    for line in HTML_COMMENT.sub("", body).splitlines():
+        m = CHECK_ITEM.match(line)
+        if m and not line.startswith((" ", "\t")):
+            out.append((m.group(2) in "xX", m.group(4).strip()))
+    return out
+
+
+def merge_next_section(main_body: str, worktree_body: str) -> str:
+    """메인 폴더의 다음 지시 칸을 기준으로, worktree 쪽에서 이미 `[x]` 인 같은 항목은 `[x]` 로 둔다."""
+    done = {text for checked, text in _items(worktree_body) if checked}
+    lines = []
+    for line in main_body.splitlines(keepends=True):
+        m = CHECK_ITEM.match(line.rstrip("\n"))
+        if m and m.group(2) == " " and m.group(4).strip() in done and not line.startswith((" ", "\t")):
+            line = f"{m.group(1)}x{m.group(3)}{m.group(4)}" + ("\n" if line.endswith("\n") else "")
+        lines.append(line)
+    return "".join(lines)
+
+
+def replace_next_section(text: str, body: str) -> str:
+    """`text` 의 다음 지시 칸 본문을 `body` 로 바꾼다. 칸이 없으면 "## AI 보고" 앞(없으면 끝)에 새로 넣는다."""
+    if body and not body.endswith("\n"):
+        body += "\n"
+    span = _section_span(text, NEXT_HEADING)
+    if span:
+        return text[: span[0]] + body + text[span[1] :]
+    block = f"{NEXT_HEADING}\n{body}\n"
+    m = re.search(r"^## AI 보고[ \t]*$", text, re.MULTILINE)
+    if m:
+        return text[: m.start()] + block + text[m.start() :]
+    return text + ("" if text.endswith("\n") else "\n") + "\n" + block
+
+
+def pending_count(body: str) -> int:
+    return sum(1 for checked, _ in _items(body) if not checked)
+
+
+def section_hash(body: str) -> str:
+    return hashlib.sha256(body.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def read_lock(lock: Path) -> dict[str, str]:
+    """잠금 파일의 `key=value` 줄. 읽지 못하면 빈 dict."""
+    try:
+        lines = lock.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def write_lock(lock: Path, values: dict[str, str]) -> None:
+    lock.write_text("".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
+
+
+def build_launch_command(worktree: Path, task_id: str, prompt: str | None = None) -> list[str]:
+    """Terminal 새 창에서 worktree 로 들어가 `claude "<지시>"` 를 실행하는 osascript 명령. 권한 모드 옵션은 붙이지 않는다."""
+    prompt = prompt or f"{task_id} 해"
+    shell = f"cd {shlex.quote(str(worktree))} && claude {shlex.quote(prompt)}"
     applescript_str = shell.replace("\\", "\\\\").replace('"', '\\"')
     return [
         "osascript",
@@ -108,6 +195,12 @@ def build_launch_command(worktree: Path, task_id: str) -> list[str]:
         "-e",
         'tell application "Terminal" to activate',
     ]
+
+
+def build_notify_command(task_id: str) -> list[str]:
+    """열린 Code 창에 지시를 직접 넣지 않고 맥 알림만 띄우는 명령."""
+    msg = f"{task_id} 다음 지시가 있습니다. 열려 있는 창에 '{task_id} 다음 지시 해' 를 입력하세요."
+    return ["osascript", "-e", f'display notification "{msg}" with title "commerce-ops relay"']
 
 
 def log(cfg: Config, message: str, now: dt.datetime | None = None) -> None:
@@ -122,30 +215,89 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 Launcher = Callable[[list[str]], None]
+WindowCheck = Callable[[Path], bool]
 
 
 def _launch(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True, capture_output=True, timeout=30)
 
 
-def run_once(cfg: Config, launcher: Launcher = _launch, now: dt.datetime | None = None) -> str | None:
-    """한 주기. 집은 작업 번호, 아니면 None."""
+def code_running_in(worktree: Path) -> bool:
+    """이 worktree(또는 그 아래)를 작업 폴더로 둔 claude · node 프로세스가 있으면 True. lsof 로 읽기만 한다."""
+    try:
+        out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fcn"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    root = str(worktree.resolve())
+    command = ""
+    for line in out.splitlines():
+        if line.startswith("c"):
+            command = line[1:]
+        elif line.startswith("n"):
+            path = line[1:]
+            if (path == root or path.startswith(root + "/")) and command in ("claude", "node"):
+                return True
+    return False
+
+
+def _now(now: dt.datetime | None) -> str:
+    return f"{(now or dt.datetime.now()):%Y-%m-%d %H:%M:%S}"
+
+
+def run_once(
+    cfg: Config,
+    launcher: Launcher = _launch,
+    now: dt.datetime | None = None,
+    window_open: WindowCheck = code_running_in,
+) -> str | None:
+    """한 주기. 새로 집었거나 이어 받은 작업 번호, 아니면 None."""
     if (cfg.config_dir / "relay.off").exists():
         return None  # 꺼 둠: 아무것도 하지 않는다(로그도 남기지 않음)
     tasks = list_tasks(cfg.repo)
     waiting = [t for t in tasks if is_waiting(t)]
     if not waiting:
         return None  # 집을 것 없음: 5분마다 로그가 쌓이지 않게 조용히 끝낸다
-    pick = waiting[0]
-    locks = sorted(p.stem for p in cfg.state_dir.glob("T-*.lock")) if cfg.state_dir.is_dir() else []
-    if locks:
-        log(cfg, f"건너뜀 {pick.task_id}: 잠금 있음({', '.join(locks)})", now)
-        return None
-    running = [t.task_id for t in tasks if t.first_word == "진행"]
-    if running:
-        log(cfg, f"건너뜀 {pick.task_id}: 진행 중인 작업 있음({', '.join(running)})", now)
-        return None
+    locks = set(p.stem for p in cfg.state_dir.glob("T-*.lock")) if cfg.state_dir.is_dir() else set()
+    for task in waiting:
+        other_locks = sorted(locks - {task.task_id})
+        running = [t.task_id for t in tasks if t.first_word == "진행" and t.task_id != task.task_id]
+        if task.task_id in locks:
+            # 이 작업 자신의 잠금: 이어 받을 지시가 있을 때만 집는다. 없으면 조용히 넘어간다(작업 중인 보통 상태).
+            if not _has_new_instructions(cfg, task):
+                continue
+            if other_locks or running:
+                log(cfg, f"건너뜀 {task.task_id}(이어 받기): 다른 작업 {', '.join(other_locks + running)}", now)
+                return None
+            return _resume(cfg, task, launcher, now, window_open)
+        if other_locks:
+            log(cfg, f"건너뜀 {task.task_id}: 잠금 있음({', '.join(other_locks)})", now)
+            return None
+        if running:
+            log(cfg, f"건너뜀 {task.task_id}: 진행 중인 작업 있음({', '.join(running)})", now)
+            return None
+        return _start(cfg, task, launcher, now)
+    return None
 
+
+def _worktree_task_file(cfg: Config, task: Task) -> Path:
+    return cfg.worktree_root / task.task_id / "docs" / "tasks" / task.path.name
+
+
+def _has_new_instructions(cfg: Config, task: Task) -> bool:
+    """worktree 가 있고, 메인 폴더 다음 지시 칸이 아직 넘기지 않은 것이며, worktree 기준으로 `[ ]` 항목이 남아 있는가."""
+    if not (cfg.worktree_root / task.task_id).is_dir():
+        return False
+    main_body = next_section(task.path.read_text(encoding="utf-8"))
+    if not main_body.strip():
+        return False
+    if read_lock(cfg.state_dir / f"{task.task_id}.lock").get("handed") == section_hash(main_body):
+        return False
+    wt_file = _worktree_task_file(cfg, task)
+    wt_body = next_section(wt_file.read_text(encoding="utf-8")) if wt_file.is_file() else ""
+    return pending_count(merge_next_section(main_body, wt_body)) > 0
+
+
+def _start(cfg: Config, pick: Task, launcher: Launcher, now: dt.datetime | None) -> str | None:
     # 1) 잠금(먼저 만든 쪽만 진행)
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
     lock = cfg.state_dir / f"{pick.task_id}.lock"
@@ -154,8 +306,10 @@ def run_once(cfg: Config, launcher: Launcher = _launch, now: dt.datetime | None 
     except FileExistsError:
         log(cfg, f"건너뜀 {pick.task_id}: 잠금 있음({pick.task_id})", now)
         return None
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(f"{(now or dt.datetime.now()):%Y-%m-%d %H:%M:%S} {pick.branch}\n")
+    os.close(fd)
+    # 처음부터 들어 있던 다음 지시는 "T-NNN 해" 가 같이 읽으므로 넘긴 것으로 적는다.
+    handed = section_hash(next_section(pick.path.read_text(encoding="utf-8")))
+    write_lock(lock, {"picked": _now(now), "branch": pick.branch, "handed": handed})
 
     # 2) origin/main 기준 worktree · 가지. 실패하면 잠금을 남겨 다음 주기에 되풀이하지 않는다(사람이 확인 후 --cleanup).
     worktree = cfg.worktree_root / pick.task_id
@@ -168,7 +322,7 @@ def run_once(cfg: Config, launcher: Launcher = _launch, now: dt.datetime | None 
             return None
 
     # 3) 작업 파일 복사(main 에 아직 커밋 안 된 작업 파일도 가져가도록)
-    dest = worktree / "docs" / "tasks" / pick.path.name
+    dest = _worktree_task_file(cfg, pick)
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(pick.path, dest)
 
@@ -180,6 +334,41 @@ def run_once(cfg: Config, launcher: Launcher = _launch, now: dt.datetime | None 
         return None
     log(cfg, f"집음 {pick.task_id}: {pick.branch} · worktree {worktree}", now)
     return pick.task_id
+
+
+def _resume(cfg: Config, task: Task, launcher: Launcher, now: dt.datetime | None, window_open: WindowCheck) -> str | None:
+    worktree = cfg.worktree_root / task.task_id
+    wt_file = _worktree_task_file(cfg, task)
+    main_text = task.path.read_text(encoding="utf-8")
+    main_body = next_section(main_text)
+    if wt_file.is_file():
+        wt_text = wt_file.read_text(encoding="utf-8")
+        if first_word(read_status(wt_text)) == "진행":
+            log(cfg, f"건너뜀 {task.task_id}(이어 받기): worktree 작업 파일이 아직 진행", now)
+            return None
+        # worktree 작업 파일이 기준: 다음 지시 칸만 바꾸고 AI 보고 등 나머지는 그대로 둔다.
+        wt_file.write_text(replace_next_section(wt_text, merge_next_section(main_body, next_section(wt_text))), encoding="utf-8")
+    else:
+        wt_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(task.path, wt_file)
+
+    lock = cfg.state_dir / f"{task.task_id}.lock"
+    values = read_lock(lock)
+    values.update({"handed": section_hash(main_body), "resumed": _now(now)})
+    write_lock(lock, values)
+
+    prompt = f"{task.task_id} 다음 지시 해"
+    try:
+        if window_open(worktree):
+            launcher(build_notify_command(task.task_id))
+            log(cfg, f"이어 받기 {task.task_id}: 창이 열려 있어 알림만", now)
+        else:
+            launcher(build_launch_command(worktree, task.task_id, prompt))
+            log(cfg, f"이어 받기 {task.task_id}: 창 띄움 · worktree {worktree}", now)
+    except (OSError, subprocess.SubprocessError):
+        log(cfg, f"실패 {task.task_id}(이어 받기): 창 · 알림 실패", now)
+        return None
+    return task.task_id
 
 
 def cleanup(cfg: Config, task_id: str) -> int:
