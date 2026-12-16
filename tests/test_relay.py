@@ -289,6 +289,32 @@ def test_other_task_waits_while_one_is_locked(cfg):
     assert launcher.calls == [] and "건너뜀 T-013: 잠금 있음(T-012)" in log_text(cfg)
 
 
+def test_resume_not_blocked_by_lower_numbered_new_task(cfg):  # AI 리뷰 3차 🟡1
+    main, _ = started(cfg)  # T-012 잠금
+    add_task(cfg, "T-006-unblocked.md", "- 상태: 대기")  # 보류가 풀린, 번호가 더 작은 새 작업
+    write_next(main)
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) == "T-012"
+    assert "다음 지시 해" in launcher.calls[0][2]
+    assert not (cfg.worktree_root / "T-006").exists()  # 새 작업은 T-012 가 끝날 때까지 기다린다
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) is None
+    assert "건너뜀 T-006: 잠금 있음(T-012)" in log_text(cfg)
+
+
+def test_failed_resume_is_retried_next_cycle(cfg):  # AI 리뷰 3차 🟡3
+    main, _ = started(cfg)
+    write_next(main)
+
+    def broken(cmd):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    assert relay.run_once(cfg, broken, window_open=lambda _: False) is None
+    assert "다음 주기에 다시 시도" in log_text(cfg)
+    launcher = FakeLauncher()
+    assert relay.run_once(cfg, launcher, window_open=lambda _: False) == "T-012"
+    assert len(launcher.calls) == 1
+
+
 def test_code_running_in_reads_lsof_cwd_only(tmp_path, monkeypatch):
     wt = tmp_path / "wt" / "T-012"
     wt.mkdir(parents=True)
@@ -296,10 +322,13 @@ def test_code_running_in_reads_lsof_cwd_only(tmp_path, monkeypatch):
     out = f"p1\nczsh\nn{root}\np2\ncclaude\nn{root}/sub\np3\ncclaude\nn{root}-other\n"
 
     def fake_run(cmd, **kw):
-        assert cmd[0] == "lsof"
+        assert cmd[:3] == ["lsof", "+c", "0"]  # 명령 이름을 자르지 않고 읽는다
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
 
     monkeypatch.setattr(relay.subprocess, "run", fake_run)
     assert relay.code_running_in(wt) is True
+    for name in ("Claude", "claude-code", "node"):  # 설치 방식에 따른 이름(AI 리뷰 3차 🟡2)
+        out = f"p2\nc{name}\nn{root}\n"
+        assert relay.code_running_in(wt) is True
     out = f"p1\nczsh\nn{root}\np3\ncclaude\nn{root}-other\n"  # 셸만 남았거나 다른 폴더의 claude
     assert relay.code_running_in(wt) is False

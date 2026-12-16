@@ -223,9 +223,13 @@ def _launch(cmd: list[str]) -> None:
 
 
 def code_running_in(worktree: Path) -> bool:
-    """이 worktree(또는 그 아래)를 작업 폴더로 둔 claude · node 프로세스가 있으면 True. lsof 로 읽기만 한다."""
+    """이 worktree(또는 그 아래)를 작업 폴더로 둔 Code 프로세스가 있으면 True. lsof 로 읽기만 한다.
+
+    Code 프로세스 = 명령 이름(`+c 0` 으로 잘리지 않은 전체)이 대소문자 무시 `claude` 로 시작하거나 `node`(npm 설치).
+    셸(zsh 등)만 남은 창은 닫힌 것으로 본다.
+    """
     try:
-        out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fcn"], capture_output=True, text=True, timeout=30).stdout
+        out = subprocess.run(["lsof", "+c", "0", "-a", "-d", "cwd", "-Fcn"], capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     root = str(worktree.resolve())
@@ -235,7 +239,8 @@ def code_running_in(worktree: Path) -> bool:
             command = line[1:]
         elif line.startswith("n"):
             path = line[1:]
-            if (path == root or path.startswith(root + "/")) and command in ("claude", "node"):
+            name = command.lower()
+            if (path == root or path.startswith(root + "/")) and (name.startswith("claude") or name == "node"):
                 return True
     return False
 
@@ -258,25 +263,31 @@ def run_once(
     if not waiting:
         return None  # 집을 것 없음: 5분마다 로그가 쌓이지 않게 조용히 끝낸다
     locks = set(p.stem for p in cfg.state_dir.glob("T-*.lock")) if cfg.state_dir.is_dir() else set()
+    # 1) 이어 받기를 먼저 본다: 잠금이 걸린 작업은 이미 진행 중인 한 작업이므로, 번호가 더 작은 새 대기 작업에 막히지 않게 한다.
+    #    자기 잠금만 있고 이어 받을 지시가 없으면 조용히 넘어간다(작업 중인 보통 상태).
     for task in waiting:
-        other_locks = sorted(locks - {task.task_id})
-        running = [t.task_id for t in tasks if t.first_word == "진행" and t.task_id != task.task_id]
-        if task.task_id in locks:
-            # 이 작업 자신의 잠금: 이어 받을 지시가 있을 때만 집는다. 없으면 조용히 넘어간다(작업 중인 보통 상태).
-            if not _has_new_instructions(cfg, task):
-                continue
-            if other_locks or running:
-                log(cfg, f"건너뜀 {task.task_id}(이어 받기): 다른 작업 {', '.join(other_locks + running)}", now)
-                return None
-            return _resume(cfg, task, launcher, now, window_open)
-        if other_locks:
-            log(cfg, f"건너뜀 {task.task_id}: 잠금 있음({', '.join(other_locks)})", now)
+        if task.task_id not in locks or not _has_new_instructions(cfg, task):
+            continue
+        others = sorted(locks - {task.task_id}) + [
+            t.task_id for t in tasks if t.first_word == "진행" and t.task_id != task.task_id
+        ]
+        if others:
+            log(cfg, f"건너뜀 {task.task_id}(이어 받기): 다른 작업 {', '.join(others)}", now)
             return None
-        if running:
-            log(cfg, f"건너뜀 {task.task_id}: 진행 중인 작업 있음({', '.join(running)})", now)
-            return None
-        return _start(cfg, task, launcher, now)
-    return None
+        return _resume(cfg, task, launcher, now, window_open)
+    # 2) 새로 집기: 잠금 · 진행 중인 작업이 하나도 없을 때 번호가 가장 작은 것 하나.
+    new = [t for t in waiting if t.task_id not in locks]
+    if not new:
+        return None
+    pick = new[0]
+    if locks:
+        log(cfg, f"건너뜀 {pick.task_id}: 잠금 있음({', '.join(sorted(locks))})", now)
+        return None
+    running = [t.task_id for t in tasks if t.first_word == "진행"]
+    if running:
+        log(cfg, f"건너뜀 {pick.task_id}: 진행 중인 작업 있음({', '.join(running)})", now)
+        return None
+    return _start(cfg, pick, launcher, now)
 
 
 def _worktree_task_file(cfg: Config, task: Task) -> Path:
@@ -352,22 +363,24 @@ def _resume(cfg: Config, task: Task, launcher: Launcher, now: dt.datetime | None
         wt_file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(task.path, wt_file)
 
-    lock = cfg.state_dir / f"{task.task_id}.lock"
-    values = read_lock(lock)
-    values.update({"handed": section_hash(main_body), "resumed": _now(now)})
-    write_lock(lock, values)
-
     prompt = f"{task.task_id} 다음 지시 해"
     try:
         if window_open(worktree):
             launcher(build_notify_command(task.task_id))
-            log(cfg, f"이어 받기 {task.task_id}: 창이 열려 있어 알림만", now)
+            how = "창이 열려 있어 알림만"
         else:
             launcher(build_launch_command(worktree, task.task_id, prompt))
-            log(cfg, f"이어 받기 {task.task_id}: 창 띄움 · worktree {worktree}", now)
+            how = f"창 띄움 · worktree {worktree}"
     except (OSError, subprocess.SubprocessError):
-        log(cfg, f"실패 {task.task_id}(이어 받기): 창 · 알림 실패", now)
+        # 넘긴 것으로 적지 않는다 → 다음 주기에 다시 시도한다(worktree 사본의 다음 지시 칸은 이미 옮겨져 있어도 같은 결과).
+        log(cfg, f"실패 {task.task_id}(이어 받기): 창 · 알림 실패 — 다음 주기에 다시 시도", now)
         return None
+    # 창 · 알림이 성공한 뒤에만 넘긴 것으로 적는다(같은 지시를 두 번 넘기지 않게).
+    lock = cfg.state_dir / f"{task.task_id}.lock"
+    values = read_lock(lock)
+    values.update({"handed": section_hash(main_body), "resumed": _now(now)})
+    write_lock(lock, values)
+    log(cfg, f"이어 받기 {task.task_id}: {how}", now)
     return task.task_id
 
 
