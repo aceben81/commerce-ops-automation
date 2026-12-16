@@ -1,7 +1,7 @@
 # T-012 relay plist 예시에 PATH 넣기
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 보류 — "## 결정(사람)" 칸에 계획 승인 기록 필요(AI 리뷰 1차 🟡) <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-012-relay-plist-path → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 저장소 경로 이전 뒤 relay 설치에서 찾은 문제
@@ -25,7 +25,7 @@
 - [x] 예시 plist 에 PATH 추가
 - [x] README 설치 안내 보강(보호 폴더 · PATH · 자동화 권한)
 - [x] 예시 plist PATH 시험
-- [ ] Draft PR → reviewer 에이전트 리뷰
+- [x] Draft PR → reviewer 에이전트 리뷰
 
 ## 완료 기준(앱)
 - `scripts/check.sh` 마지막 줄 CHECK_PASS · CI 초록
@@ -49,6 +49,9 @@
 - push 전 `gh auth status` 활성 계정 = aceben81.
 - 남은 것: 메인 폴더 `.venv` 가 저장소 이전 전 경로를 가리켜 `pytest` · `ruff` 실행 파일이 "bad interpreter" 로 실패한다(범위 밖이라 손대지 않음, venv 다시 만들기 필요).
   이번 검사는 저장소 밖 임시 폴더에 `python -m pytest/ruff/alembic` 를 부르는 짧은 실행 파일을 두고 PATH 앞에 붙여 돌림.
+- Draft PR #9 → AI 리뷰 1차: 🔴 0 · 🟡 2, 판정 "수정 필요"(코드 지적 없음).
+  - 🟡1 리뷰어 환경에 pytest · ruff 가 없어 CHECK_PASS 를 다시 확인하지 못함, CI 진행 중 → 그 뒤 CI `secrets` · `test (3.12)` · `test (3.13)` 모두 pass 확인. 해소.
+  - 🟡2 승인이 AI 보고 한 줄에만 있고 "## 결정(사람)" 칸이 비어 있음 → 사람 칸이라 Code 가 대신 쓰지 않음. 사람이 적은 뒤 다시 리뷰(새 코멘트)하고 "문제 없음"이면 Ready.
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
