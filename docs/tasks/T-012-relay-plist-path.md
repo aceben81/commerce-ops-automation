@@ -1,7 +1,7 @@
 # T-012 relay plist 예시에 PATH 넣기
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 검토 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-012-relay-plist-path → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 저장소 경로 이전 뒤 relay 설치에서 찾은 문제
@@ -41,7 +41,7 @@
 
 ## 다음 지시
 - [x] 결정 칸 반영 확인 후 reviewer 재리뷰, 문제 없으면 상태 검토
-- [ ] PR 9 본문을 `.github/pull_request_template.md` 칸 그대로 다시 쓰기(`gh pr edit 9 --body-file`, PR 8 수준): 무엇을(작업 파일 링크 + 왜: launchd fetch 실패 · 저장소 이전) / AI가 만든 범위(커밋 목록, 앱이 쓴 칸은 따로 커밋한 것 표시) / AI 리뷰 1~3차 차수별 판정 · 지적 · 반영 커밋 / 검토 때 볼 것(Intel 맥 PATH, 시험은 PATH 존재만 봄 · 실제 launchd 실행은 사람이 맥에서 확인, .venv 는 앱이 다시 만듦) / 사람이 확인한 것 · 사람이 고친 것은 칸만 두고 비움 / 마지막 `검증: scripts/check.sh → <마지막 줄>`. 그 뒤 reviewer 재리뷰, 문제 없으면 상태 검토 유지
+- [x] PR 9 본문을 `.github/pull_request_template.md` 칸 그대로 다시 쓰기(`gh pr edit 9 --body-file`, PR 8 수준): 무엇을(작업 파일 링크 + 왜: launchd fetch 실패 · 저장소 이전) / AI가 만든 범위(커밋 목록, 앱이 쓴 칸은 따로 커밋한 것 표시) / AI 리뷰 1~3차 차수별 판정 · 지적 · 반영 커밋 / 검토 때 볼 것(Intel 맥 PATH, 시험은 PATH 존재만 봄 · 실제 launchd 실행은 사람이 맥에서 확인, .venv 는 앱이 다시 만듦) / 사람이 확인한 것 · 사람이 고친 것은 칸만 두고 비움 / 마지막 `검증: scripts/check.sh → <마지막 줄>`. 그 뒤 reviewer 재리뷰, 문제 없으면 상태 검토 유지
 
 ## AI 보고
 <!-- 한 일 · 커밋 · 남은 것. 결과 · 판단 근거만 — 로그 원문 · 화면 붙여넣기 · 토큰 수치 금지.
@@ -67,6 +67,7 @@
   - PR 9 본문을 템플릿 칸대로 `gh pr edit 9 --body-file` 로 다시 씀(무엇을 · 왜 / AI가 만든 범위, 앱 칸 커밋 `70f5eca` · `afe22ac` 따로 / AI 리뷰 차수별 / 검토 때 볼 것 / 사람 칸 비움 / 검증 줄).
   - AI 리뷰 4차(head `0b6280a`): 🔴 0 · 🟡 2, "수정 필요". 🟡1 head CI 진행 중 · 새 check 실행이 AI 보고에 없음 → head CI `secrets` · `test (3.12)` · `test (3.13)` 모두 pass 확인, 이 줄들로 기록. 🟡2 본문 1차 🟡2 반영 줄의 주체 표기가 `70f5eca` 커밋 메시지와 다름 → "사람 승인을 앱이 결정 칸에 적었고 Code 가 그대로 커밋"으로 본문 수정.
   - push 전 `gh auth status` 활성 계정 = aceben81.
+  - head `74c8cd5`(4차 반영 기록) CI 모두 pass 확인 뒤 AI 리뷰 5차: 🔴 0 · 🟡 0, 판정 "문제 없음" → 상태 검토 유지(PR 은 이미 Ready).
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
