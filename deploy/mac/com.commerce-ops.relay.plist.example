@@ -7,6 +7,7 @@
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.commerce-ops.relay.plist
   끄기: touch ~/.config/commerce-ops/relay.off  또는  launchctl bootout gui/$(id -u)/com.commerce-ops.relay
   라벨 · 로그는 이 프로젝트 전용(다른 relay 와 공유하지 않음).
+  PATH: launchd 기본 PATH 는 /usr/bin:/bin:/usr/sbin:/sbin 뿐이라 gh(git 자격 증명) · claude 를 못 찾아 git fetch 가 실패한다.
 -->
 <plist version="1.0">
 <dict>
@@ -17,6 +18,11 @@
     <string>/usr/bin/python3</string>
     <string>__REPO__/scripts/relay.py</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
   <key>StartInterval</key>
   <integer>300</integer>
   <key>RunAtLoad</key>

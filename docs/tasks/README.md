@@ -24,7 +24,11 @@
 - 설치(사람, 한 번): [deploy/mac/com.commerce-ops.relay.plist.example](../../deploy/mac/com.commerce-ops.relay.plist.example)의
   `__REPO__` · `__HOME__` 을 저장소 · 홈 폴더 절대 경로로 바꿔 `~/Library/LaunchAgents/com.commerce-ops.relay.plist` 로 저장한 뒤
   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.commerce-ops.relay.plist`.
-  Terminal 제어 권한(자동화) 창이 처음 한 번 뜬다.
+  - 저장소는 `~/Documents` · `~/Desktop` · `~/Downloads` 같은 macOS 보호 폴더 밖에 둔다. 안에 두면 launchd 의 python3 가 `relay.py` 를 못 읽는다.
+  - plist 의 `EnvironmentVariables` → `PATH` 에 gh · claude 위치가 있어야 한다. git 자격 증명이 `gh auth git-credential` 이라 gh 가 없으면
+    `git fetch` 가 실패한다. 예시 값은 Apple 실리콘 Homebrew(`/opt/homebrew/bin`) · `~/.local/bin`(claude) 기준이고, Intel 맥이면 `/usr/local/bin` 으로 바꾼다.
+  - 첫 실행 때 뜨는 macOS 자동화(Terminal 제어) 권한 창을 허용해야 한다. 거부하면 창이 열리지 않는다
+    (시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 다시 켬).
 - 끄기 두 가지: `touch ~/.config/commerce-ops/relay.off`(다음 주기부터 아무것도 안 함) /
   `launchctl bootout gui/$(id -u)/com.commerce-ops.relay`.
 - 정리(사람, 병합 뒤): 메인 폴더에서 추적 안 된 그 작업 파일을 치우고 `git pull` → `scripts/relay.py --cleanup T-NNN`.

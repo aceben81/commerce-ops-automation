@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import re
 from pathlib import Path
 
@@ -18,6 +19,7 @@ BOOTSTRAP = ROOT / "deploy/aws/github-oidc.yaml"
 WORKFLOW = ROOT / ".github/workflows/deploy-aws.yml"
 RAILWAY = ROOT / "railway.json"
 LAMBDA_REQUIREMENTS = ROOT / "deploy/aws/requirements.txt"
+RELAY_PLIST = ROOT / "deploy/mac/com.commerce-ops.relay.plist.example"
 
 
 class CfnLoader(yaml.SafeLoader):
@@ -378,3 +380,15 @@ def test_railway_starts_fresh_sqlite_demo_on_port():
     from app.api import app as api
 
     assert cfg["deploy"]["healthcheckPath"] in {r.path for r in api.routes}
+
+
+# ---------- relay launchd(맥) ----------
+
+
+def test_relay_plist_example_sets_path_with_gh_and_system_dirs():
+    """launchd 기본 PATH 에는 gh 가 없어 git fetch 가 실패한다(T-012). 예시 plist 에 PATH 가 있어야 한다."""
+    with RELAY_PLIST.open("rb") as f:
+        cfg = plistlib.load(f)
+    path = cfg["EnvironmentVariables"]["PATH"].split(":")
+    assert "/opt/homebrew/bin" in path
+    assert "/usr/bin" in path
