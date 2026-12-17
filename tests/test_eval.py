@@ -192,7 +192,7 @@ class _StubLiveProvider:
         return 0
 
 
-@pytest.mark.parametrize("answer", ["", "n", "no"])
+@pytest.mark.parametrize("answer", ["", "n", "no", "ㅜ", "ㅛㅛ", "yy", "네"])
 def test_live_shows_estimate_and_stops_unless_yes(answer, monkeypatch, capsys):
     import app.llm
 
@@ -204,6 +204,23 @@ def test_live_shows_estimate_and_stops_unless_yes(answer, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "예상 토큰: 입력 100,000 · 출력 20,000" in out and "약 $0.40" in out
     assert "실제 API 를 부르지 않았습니다" in out
+
+
+@pytest.mark.parametrize("answer", ["y", "yes", "ㅛ", " Y ", "YES", " ㅛ\n"])
+def test_live_proceeds_on_yes_including_korean_keyboard_y(answer, monkeypatch, capsys):
+    """한글 입력 상태에서 친 "ㅛ"(y 자리)도 진행한다."""
+    import app.llm
+
+    script = _load_script()
+    monkeypatch.setattr(app.llm, "get_provider", lambda env=None: _StubLiveProvider())
+    monkeypatch.setattr(script, "estimate_live", lambda *a, **k: (100_000, 20_000, 200_000))
+    ran = []
+    monkeypatch.setattr(script, "run_eval", lambda *a, **k: ran.append(1) or "report")
+    monkeypatch.setattr(script, "summary_live", lambda report: ["요약"])
+    env = {"LLM_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "test-not-a-key"}
+    assert script.main(["--live"], env=env, ask=lambda _prompt: answer) == 0
+    assert ran == [1]
+    assert "실제 API 를 부르지 않았습니다" not in capsys.readouterr().out
 
 
 def test_cost_line_unknown_model_shows_tokens_only():
