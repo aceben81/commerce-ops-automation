@@ -1,7 +1,7 @@
 # T-013 relay 같은 작업은 같은 창에서, 끝나면 창 닫기
 
 - 받는 곳: Claude Code
-- 상태: 보류 — reviewer 리뷰 전 사람 결정 필요(.claude/settings.json 포함 여부) <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-013-relay-same-window → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 사람 요청 "동일 아이디는 같은 창에서 진행하고, 완료되면 창 종료"
@@ -79,7 +79,15 @@
 - 다음 지시 3: reviewer 점검 항목에 PR 본문 템플릿 칸 확인(빠진 칸 · AI 칸 비움 → 🟡, 사람 칸은 비어 있어도 됨) + `tests/test_reviewer_agent.py` 시험 하나.
 - push 전 `gh auth status` 활성 계정 = aceben81 확인.
 - Draft PR: #10. 그 뒤 `f0276bb`: reviewer 템플릿 점검에서 AI 리뷰 칸(리뷰 뒤에 채움)은 비어도 되게 고침(안 그러면 늘 🟡).
-- 남은 것(다음 지시 1의 reviewer 리뷰): 사람이 채팅에서 `.claude/settings.json` 변경(ask 에서 `gh pr create` · `gh pr ready` 뺌)도 이 PR 에 넣으라고 함. 그 변경만 넣으면 `tests/test_claude_hooks.py` 의 ask 시험이 실패하고(전체 pytest 1 실패) README "PR 만들기 · Ready 는 사람 승인" 줄과 어긋남. 시험 · README 도 같이 바꿀지(사람 승인 단계를 줄이는 변경) 사람 답을 기다림. settings 가 들어오면 리뷰를 다시 해야 하므로 reviewer 는 그 뒤에 한 번 돌림. settings.json 은 아직 커밋 안 함.
+- (해결됨, 아래 settings.json 결정 줄) 그때 남은 것: 사람이 채팅에서 `.claude/settings.json` 변경(ask 에서 `gh pr create` · `gh pr ready` 뺌)도 이 PR 에 넣으라고 함. 그 변경만 넣으면 `tests/test_claude_hooks.py` 의 ask 시험이 실패하고(전체 pytest 1 실패) README "PR 만들기 · Ready 는 사람 승인" 줄과 어긋남. 시험 · README 도 같이 바꿀지(사람 승인 단계를 줄이는 변경) 사람 답을 기다림. settings 가 들어오면 리뷰를 다시 해야 하므로 reviewer 는 그 뒤에 한 번 돌림. settings.json 은 아직 커밋 안 함.
+- settings.json 결정(사람, 2026-12-18 채팅 "settings.json 포함하고 시험과 README도 맞춰 고친 뒤 reviewer 리뷰까지"): `5c64927` 에 settings.json · `tests/test_claude_hooks.py` ask 시험 · README 두 곳을 같이 넣음. push · 병합은 그대로 ask, force push 는 deny.
+- AI 리뷰 1차(head `5c64927`): 수정 필요(🔴 0, 🟡 5). 반영:
+  - 🟡1 settings 결정 기록 없음 · 보고가 낡음 → 위 settings.json 결정 줄(사람 채팅 인용) · 낡은 줄에 "해결됨" 표시. "결정(사람)" 칸은 사람 · 앱 칸이라 Code 가 쓰지 않음.
+  - 🟡2 ask 시험 이름 → `529ef11` 이름을 push · merge 로.
+  - 🟡3 PR 본문 범위 · check 줄 → 본문 갱신(커밋 목록 전부, check 는 마지막 커밋 뒤 새로 돌린 줄).
+  - 🟡4 같은 주기에 닫고 새 창 → `8f295e1` 고침 + 시험(고치기 전 코드로 실패 확인), docs/ai-review-log.md 기록.
+  - 🟡5 실제 창 조작 미실행 · tty 시각으로 본 입출력 없음이 Code 화면 다시 그리기로 끝내 안 닫힐 수 있음 → 코드로 풀 수 없고 사람이 relay 설치 뒤 실제 창으로 확인할 일. 안 닫히는 쪽으로만 틀리므로(닫으면 안 될 창을 닫지는 않음) 안전 쪽.
+  - reviewer 가 시험을 못 돌림: worktree 에 .venv 가 없고 reviewer 훅이 절대 경로 pytest 를 막음. 환경 문제로 남김(훅 · 권한은 고치지 않음).
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
