@@ -67,6 +67,17 @@ def test_reviewer_output_format_headers():
     assert "--comment" in body and "approve" in body  # approve 를 쓰지 않는다는 규칙이 적혀 있다
 
 
+def test_reviewer_checks_pr_body_against_template():  # T-013: 빠진 칸은 🟡
+    _, body = _frontmatter_and_body()
+    template = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+    assert ".github/pull_request_template.md" in body
+    lines = body.splitlines()
+    i = next(n for n, x in enumerate(lines) if "pull_request_template.md" in x)
+    assert "🟡" in " ".join(lines[i : i + 2])  # 그 점검 항목(두 줄)이 🟡 로 지적한다
+    for heading in ("무엇을", "AI가 만든 범위", "AI 리뷰", "check 마지막 줄", "사람이 확인한 것", "사람이 고친 것"):
+        assert f"## {heading}" in template and heading in body  # 템플릿 칸과 리뷰어가 보는 칸 이름이 맞다
+
+
 # ---------- 전용 Bash 훅 ----------
 
 
