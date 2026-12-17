@@ -7,7 +7,7 @@
 #       경로 자체에 이름이 들어 있으면 경로도 `(이름이 걸린 경로)` 로 가린다.
 # 사용: scripts/check_names.sh            작업 폴더(git 이 추적 · 추적 예정인 파일)
 #       scripts/check_names.sh --staged   스테이징된 추가 줄(pre-commit)
-#       scripts/check_names.sh --history  git log -p --all 전체(지운 줄 포함) + 커밋 메시지 · 작성자. 공개 전 한 번 0건이어야 한다
+#       scripts/check_names.sh --history  git log -p --all 전체(지운 줄 포함) + 커밋 메시지 · 작성자. 참고용(공개 조건 아님, 2026-12-17)
 # 종료 코드: 0 = 0건 또는 SKIP, 1 = 걸림, 2 = 사용법 오류.
 set -uo pipefail
 

@@ -43,6 +43,8 @@ def guard(tool_name: str, tool_input: dict) -> subprocess.CompletedProcess:
         "echo $(cat .env)",
         'git commit -m "$(cat .env)"',
         "git commit -m `head .mcp.json`",
+        "head .env.local",
+        "grep KEY .env.local",
     ],
 )
 def test_guard_blocks_bash_that_shows_secret_files(command):
@@ -56,6 +58,8 @@ def test_guard_blocks_bash_that_shows_secret_files(command):
     [
         "cat .env.example",
         "cat .mcp.json.example",
+        "head -n 5 .env.example",
+        "grep SLACK .env.example",
         "shasum -a 256 .env",
         "sha256sum .env .env.example",
         "git status",
@@ -84,6 +88,7 @@ def test_guard_allows_read_of_other_files(path):
 def test_guard_blocks_grep_on_secret_files():
     assert guard("Grep", {"pattern": "KEY", "path": "/repo/.env"}).returncode == 2
     assert guard("Grep", {"pattern": "KEY", "glob": ".env*"}).returncode == 2
+    assert guard("Grep", {"pattern": "KEY", "path": "/repo/.env.local"}).returncode == 2
 
 
 def test_guard_allows_normal_grep():
