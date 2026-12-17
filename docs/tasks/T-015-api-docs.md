@@ -1,7 +1,7 @@
 # T-015 공개 데모 /docs 에 API 설명 · 파라미터 · 예시 넣기
 
 - 받는 곳: Claude Code
-- 상태: 검토 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-015-api-docs → PR(사람이 리뷰한 뒤 병합)
 - 만든 곳: Claude 앱(기획) · 2026-12-17 — 사람 요청("API docs 에 설명 · 파라미터가 없고 API 만 보임")
@@ -62,7 +62,14 @@
 - 응답 모양: 바꾸기 전 · 후 7개 엔드포인트 JSON(latency_ms 제외)을 키 · 값까지 비교해 같음. 기존 test_api_mcp 그대로 통과.
 - 로컬 uvicorn: `/docs` 200, `/openapi.json` 에서 엔드포인트별 태그 · summary · 오류 코드 확인. 브라우저 화면은 사람이 확인 필요.
 - push 전 `gh auth status` 활성 계정 = aceben81.
-- 남은 것: Draft PR → reviewer 리뷰, 병합 뒤 Railway `/docs` 확인(사람).
+- Draft PR #15 올림.
+
+### AI 리뷰 1차(reviewer) — 수정 필요(🔴 0, 🟡 4)
+- PR 본문이 템플릿 칸을 따르지 않음 → 템플릿 칸대로 다시 씀.
+- 검증 확인 못 함(reviewer 작업 트리에 pytest · ruff 없음) → CI secrets · test(3.12) · test(3.13) 모두 pass 확인.
+- `api_docs as d` 가 업로드 임시 폴더 변수 `d` 와 겹침 → 별칭 `docs` 로(`69256cf`).
+- 응답 값 비교 시험 없음 → 조회 함수 결과와 값까지 비교하는 시험 추가(`3e82f09`). ai-review-log 29번 기록.
+- 남은 것: reviewer 2차 리뷰, 병합 뒤 Railway `/docs` 확인(사람).
 
 검증: scripts/check.sh → CHECK_PASS
 
