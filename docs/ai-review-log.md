@@ -211,6 +211,31 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **재발 방지**: `tests/test_relay.py::test_new_instructions_win_over_closing_in_same_cycle` (셸만 · Code 돎 두 경우, 고치기 전 코드로 2개 모두 실패 확인)
 - **근거**: 커밋 `8f295e1`(PR #10)
 
+## 사람이 찾은 문제 (relay · PR 본문, T-012 · T-013)
+
+발견 주체는 모두 **사람 검토**다(relay 를 실제로 돌려 보거나 PR 을 보다가 사람이 찾음). 근거는 작업 파일 · 커밋 · PR 기록에 있는 것만 적는다.
+
+### 26. launchd relay 가 보호 폴더 · PATH 때문에 돌지 못함 (T-012 · PR #9)
+- **무엇이 틀렸나**: 맥 launchd 로 relay 를 돌리자 두 가지로 실패했다. 저장소가 `~/Documents` 안에 있어 macOS 보호(Operation not permitted)로 launchd 의 python3 가 `relay.py` 를 읽지 못했고, launchd 의 PATH(`/usr/bin:/bin:/usr/sbin:/sbin`)에 gh 가 없어 git 자격 증명(`gh auth git-credential`)이 실패해 `git fetch` 가 안 됐다. 저장소의 예시 plist 에는 PATH 가 없어 다시 설치하면 같은 실패가 난다
+- **어떻게 찾았나**: **사람 검토** — 맥에서 relay 를 실제로 돌리다 실패(로그 "git fetch 실패")를 보고 찾음
+- **어떻게 고쳤나**: 저장소를 보호 폴더 밖(`~/commerce-ops-work/`)으로 옮김(사람). 예시 plist 에 gh · claude 위치가 든 PATH 추가(`17fe6e8`), 설치 안내에 보호 폴더 · PATH · 자동화 권한을 적음(`5aa98f1`)
+- **재발 방지**: `tests/test_deploy_config.py:test_relay_plist_example_sets_path_with_gh_and_system_dirs`(`64290f2`). 시험은 PATH 값만 보고, 실제 launchd 실행은 사람이 맥에서 확인한다
+- **근거**: `docs/tasks/T-012-relay-plist-path.md`, 커밋 `17fe6e8` · `5aa98f1` · `64290f2`(PR #9)
+
+### 27. 같은 작업으로 Code 창이 두 개 뜸 (T-013 · PR #10)
+- **무엇이 틀렸나**: 2026-12-16 T-012 이어 받기 때 T-012 Code 창이 이미 열려 있었는데 relay 가 새 창을 띄워, 같은 worktree 에서 Code 가 둘 돌았다. relay 는 `lsof` 의 명령 이름이 `claude` 로 시작하거나 `node` 인지로 Code 를 찾았는데, 네이티브 설치 Code 는 실행 파일이 버전 폴더(`.../claude/versions/<버전>`)를 가리키는 링크라 명령 이름이 버전 번호로 나와 "창 없음"으로 판단했다. 25번에서 이름 조건을 넓혔지만(`claude` 로 시작 · `node`) 버전 번호로 나오는 이름은 다루지 않았다
+- **어떻게 찾았나**: **사람 검토** — 같은 작업에 Code 창이 두 개 뜬 것을 보고 찾음(relay 로그 "이어 받기 T-012: 창 띄움")
+- **어떻게 고쳤나**: 명령 이름 대신 실행 파일 경로 · 인자로 Code 를 찾음(`ps` → 그 pid 들만 `lsof` 로 작업 폴더 확인), 띄운 탭에 작업 번호 이름표를 달아 같은 작업은 같은 탭에 이어 받기, 끝난(`완료` · `검토` 후 오래 멈춤) 이름표 탭만 닫기(`877b200`)
+- **재발 방지**: `tests/test_relay.py` — `test_is_code_args`(네이티브 · npm 설치), `test_find_code_processes_reads_ps_then_lsof_for_code_pids_only`, 이름표 탭 이어 받기 · 새 창 · 창 둘 · 닫기 시험들. AppleScript 로 실제 창을 다루는 부분은 사람이 실제 창으로 확인한다
+- **근거**: `docs/tasks/T-013-relay-same-window.md`, 커밋 `877b200`(PR #10)
+
+### 28. PR 9 본문이 PR 템플릿 칸을 따르지 않음 (T-012 · T-013)
+- **무엇이 틀렸나**: PR #9 본문이 `.github/pull_request_template.md` 의 칸(무엇을 · AI가 만든 범위 · AI 리뷰 · 검토 때 볼 것 · 사람 칸 · 검증 줄)을 따르지 않아 PR #7 · #8 보다 부실했다. reviewer 에이전트 점검 항목에도 본문이 템플릿 칸을 따르는지는 없었다
+- **어떻게 찾았나**: **사람 검토** — 사람이 PR #9 본문을 PR #7 · #8 과 비교해 찾음
+- **어떻게 고쳤나**: PR #9 본문을 템플릿 칸대로 다시 씀(`gh pr edit 9`, 작업 파일 기록 `74c8cd5`) — 리뷰 4 · 5차에서 칸 구성 확인. reviewer 점검 항목에 PR 본문 템플릿 칸 확인 추가(빠진 칸 · AI 칸 비움 → 🟡, 사람 칸은 비어도 됨, `27e2c36`), 리뷰 뒤에 채우는 AI 리뷰 칸은 비어도 되게 고침(`f0276bb`)
+- **재발 방지**: `tests/test_reviewer_agent.py:test_reviewer_checks_pr_body_against_template` — 템플릿 칸 이름과 reviewer 가 보는 칸 이름이 맞는지
+- **근거**: `docs/tasks/T-012-relay-plist-path.md` · `docs/tasks/T-013-relay-same-window.md`, 커밋 `74c8cd5` · `27e2c36` · `f0276bb`
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): 다른 개인 프로젝트에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->
