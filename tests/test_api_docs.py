@@ -115,3 +115,23 @@ def test_response_shape_unchanged(client):
     assert set(r["usage"]) == {"input_tokens", "output_tokens", "cache_read_input_tokens"}
     assert r["mode"] == "demo" and r["tools_called"] == ["unshipped_orders"]
     assert client.post("/ask", json={"question": ""}).status_code == 422
+
+
+def test_response_values_unchanged_by_response_model(client):
+    """응답 모델이 값을 바꾸지 않는다: API JSON == 조회 함수 결과를 응답 모델 없이 JSON 으로 바꾼 것."""
+    from fastapi.encoders import jsonable_encoder
+
+    import app.api as api
+    from app import queries
+
+    with api.SessionLocal() as s:
+        now = api.current_time()
+        for path, fn in [
+            ("/orders/unshipped", queries.unshipped_orders),
+            ("/shipments/delayed", queries.delayed_shipments),
+            ("/inventory/low-stock", queries.low_stock),
+            ("/inventory/reorder", queries.reorder_suggestions),
+        ]:
+            expected = jsonable_encoder(fn(s, api.settings, now))
+            assert expected, path  # 빈 목록끼리 비교하면 아무것도 못 잡는다
+            assert client.get(path).json() == expected, path
