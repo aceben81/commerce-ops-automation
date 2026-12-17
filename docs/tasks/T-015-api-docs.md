@@ -1,7 +1,7 @@
 # T-015 공개 데모 /docs 에 API 설명 · 파라미터 · 예시 넣기
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 검토 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-015-api-docs → PR(사람이 리뷰한 뒤 병합)
 - 만든 곳: Claude 앱(기획) · 2026-12-17 — 사람 요청("API docs 에 설명 · 파라미터가 없고 API 만 보임")
@@ -69,7 +69,12 @@
 - 검증 확인 못 함(reviewer 작업 트리에 pytest · ruff 없음) → CI secrets · test(3.12) · test(3.13) 모두 pass 확인.
 - `api_docs as d` 가 업로드 임시 폴더 변수 `d` 와 겹침 → 별칭 `docs` 로(`69256cf`).
 - 응답 값 비교 시험 없음 → 조회 함수 결과와 값까지 비교하는 시험 추가(`3e82f09`). ai-review-log 29번 기록.
-- 남은 것: reviewer 2차 리뷰, 병합 뒤 Railway `/docs` 확인(사람).
+
+### AI 리뷰 2차 · 3차(reviewer)
+- 2차(`a0cd2da`): 수정 필요(🔴 0, 🟡 1) — head 기준 CI 미확인(리뷰 때 test 잡 진행 중). 코드 변경 없이 head CI secrets · test(3.12) · test(3.13) SUCCESS 확인, PR 본문에 적음.
+- 3차(`a0cd2da`): 문제 없음(🔴 0, 🟡 0) → PR Ready 로 바꿈.
+- 참고: reviewer 작업 트리에는 pytest · ruff 가 없고 venv 경로 사용은 reviewer 훅이 막아, reviewer 는 CI 결과로 검증을 봤다(로컬 재현은 이 세션에서 check.sh 로 함).
+- 남은 것: 사람 리뷰 · 병합, 병합 뒤 Railway `/docs` 화면 확인(사람).
 
 검증: scripts/check.sh → CHECK_PASS
 
