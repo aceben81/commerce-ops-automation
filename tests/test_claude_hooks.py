@@ -292,7 +292,7 @@ def test_stop_merges_next_instruction_reason_with_others(tmp_path):
 # ---------------------------------------------------------------- settings.json 권한(T-010)
 
 
-def test_settings_ask_human_for_push_and_pr_and_keep_force_push_denied():
+def test_settings_ask_human_for_push_and_merge_and_keep_force_push_denied():
     settings = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
     perms = settings["permissions"]
     assert {"Bash(git push:*)", "Bash(gh pr merge:*)"} <= set(
