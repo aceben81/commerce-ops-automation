@@ -107,6 +107,7 @@
   - 2) `6cbbe5a`: settings deny 에 `Bash(git push --no-verify:*)` 추가 · settings 시험에 기대값 추가(고치기 전 settings 로 실패 확인) · README 두 곳에 "`--no-verify` 를 뒤에 붙인 모양은 설정 deny 가 못 막으니 공개 뒤 GitHub main 가지 보호는 사람이 켠다" 한 줄.
   - 3) 실제 Terminal 창 확인(같은 창 이어 받기 · 닫기)은 병합 뒤 T-006 때 사람이 봄 → PR 본문에 남은 위험으로 적음.
   - 이 worktree 에 .venv 가 없어 시험 · check 는 메인 폴더의 .venv 도구로 돌림.
+- AI 리뷰 4차(head `fe2120b`): 수정 필요(🔴 0, 🟡 2). 🟡1 README · PR 본문의 우회 예시 `git push origin main --no-verify` 는 이미 deny `git push origin main:*` 에 걸림 → `d9658d5` 예시를 `git push -u origin main --no-verify` 로 고침 · PR 본문 갱신. 🟡2 reviewer 가 시험을 못 돌림(환경, 1~3차와 같음) → CI secrets · test(3.12) · test(3.13) 모두 pass(head `fe2120b`).
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
