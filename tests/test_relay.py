@@ -592,3 +592,16 @@ def test_no_terminal_query_without_label_records(cfg):
     term = FakeTerminal()
     assert run(cfg, term) is None
     assert term.calls == []  # 이름표 기록이 없으면 Terminal 에 묻지도 않는다
+
+
+@pytest.mark.parametrize("code_running", [False, True])
+def test_new_instructions_win_over_closing_in_same_cycle(cfg, code_running):  # AI 리뷰 1차 🟡4
+    cwds = finished(cfg, "- 상태: 검토")  # 메인 폴더는 대기, worktree 는 검토 · 오래 입출력 없음
+    write_next(cfg.repo / "docs" / "tasks" / "T-012-demo.md")  # 앱이 새 다음 지시를 씀
+    tab = MINE_BUSY if code_running else MINE
+    term = FakeTerminal(tabs=[tab], cwds=cwds, activity={MINE.tty: NOW - dt.timedelta(hours=5)})
+    procs = [code_proc(cfg, MINE.tty)] if code_running else []
+    assert run(cfg, term, procs=procs, now=NOW) == "T-012"
+    # 닫거나 "끝남 /exit" 알림 없이, 같은 탭으로 이어 받는다(새 창 아님)
+    assert term.names() == (["bring_front", "notify"] if code_running else ["run_in"])
+    assert not any("/exit" in str(c) for c in term.calls)

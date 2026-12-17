@@ -663,6 +663,8 @@ def _resume(cfg: Config, task: Task, terminal: TerminalPort, now: dt.datetime | 
 
 def _close_reason(cfg: Config, task: Task, tab: Tab, terminal: TerminalPort, now: dt.datetime) -> str | None:
     """이름표 탭을 닫아도 되는 작업 상태면 그 상태(`완료` · `검토`), 아니면 None."""
+    if is_waiting(task) and _has_new_instructions(cfg, task):
+        return None  # 이번 주기에 이어 받을 지시가 있으면 닫지 않는다(닫고 바로 새 창을 띄우지 않게, AI 리뷰 1차 🟡4)
     wt_file = _worktree_task_file(cfg, task)
     wt_text = wt_file.read_text(encoding="utf-8") if wt_file.is_file() else ""
     main_word = task.first_word
