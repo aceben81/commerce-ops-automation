@@ -1,7 +1,7 @@
 # T-013 relay 같은 작업은 같은 창에서, 끝나면 창 닫기
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 검토 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-013-relay-same-window → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 사람 요청 "동일 아이디는 같은 창에서 진행하고, 완료되면 창 종료"
@@ -52,10 +52,10 @@
 <!-- 지시보다 우선한다 -->
 
 ## 다음 지시
-- [ ] 계획대로 구현(결정 A · B 추천안), Draft PR, reviewer 리뷰
+- [x] 계획대로 구현(결정 A · B 추천안), Draft PR, reviewer 리뷰
 - [x] 같은 PR 에서 `docs/tasks/T-012-relay-plist-path.md` 상태를 `완료` 로(PR 9 병합 2026-12-16)
 - [x] PR 본문은 `.github/pull_request_template.md` 칸 그대로(사람 칸은 비워 둠), reviewer 가 빠진 칸을 🟡로 지적하게 reviewer 점검 항목에 추가
-- [ ] 리뷰 3차 결정 3건 반영(결정 칸) → reviewer 다시 리뷰, 문제 없으면 Ready · 상태 검토
+- [x] 리뷰 3차 결정 3건 반영(결정 칸) → reviewer 다시 리뷰, 문제 없으면 Ready · 상태 검토
 
 ## AI 보고
 <!-- 한 일 · 커밋 · 남은 것. 결과 · 판단 근거만 — 로그 원문 · 화면 붙여넣기 · 토큰 수치 금지.
@@ -108,6 +108,9 @@
   - 3) 실제 Terminal 창 확인(같은 창 이어 받기 · 닫기)은 병합 뒤 T-006 때 사람이 봄 → PR 본문에 남은 위험으로 적음.
   - 이 worktree 에 .venv 가 없어 시험 · check 는 메인 폴더의 .venv 도구로 돌림.
 - AI 리뷰 4차(head `fe2120b`): 수정 필요(🔴 0, 🟡 2). 🟡1 README · PR 본문의 우회 예시 `git push origin main --no-verify` 는 이미 deny `git push origin main:*` 에 걸림 → `d9658d5` 예시를 `git push -u origin main --no-verify` 로 고침 · PR 본문 갱신. 🟡2 reviewer 가 시험을 못 돌림(환경, 1~3차와 같음) → CI secrets · test(3.12) · test(3.13) 모두 pass(head `fe2120b`).
+- AI 리뷰 5차(head `40f4af6`): 수정 필요(🔴 0, 🟡 2). 🟡1 리뷰 중 CI test 잡이 끝나지 않음 → 끝난 뒤 secrets · test(3.12) · test(3.13) 모두 pass(head `40f4af6`). 🟡2 PR 본문 범위에 `40f4af6` 빠짐 → 본문에 추가.
+- AI 리뷰 6차(head `40f4af6`): 문제 없음(🔴 0, 🟡 0). reviewer 는 이번에도 로컬 시험을 못 돌렸고(worktree 에 pytest · ruff 없음) 같은 head 의 CI pass 로 대신 확인. → PR #10 Ready, 다음 지시 1 · 4 [x], 상태 검토. 이 보고 커밋은 리뷰 뒤 작업 파일만 바꾼 것.
+- 남은 것(사람): 실제 Terminal 창 확인(병합 뒤 T-006) · 공개 뒤 GitHub main 가지 보호 · 병합.
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
