@@ -21,6 +21,14 @@
 
 샘플 데이터로 하루치 작업(`python -m app.jobs`)을 돌린 뒤 `POST /ask` 로 묻는 장면 — 답은 실제 API(`live`) 응답입니다.
 
+### 웹에서 바로 눌러 보기
+
+**https://commerce-ops-automation-production.up.railway.app/docs** (Railway · 데모 모드 · API 키 없음 · 켜질 때마다 샘플 데이터로 다시 만듦)
+
+1. `GET /orders/unshipped` → **Try it out** → **Execute**: 오래 안 나간 주문과 기다린 날 수
+2. `GET /shipments/delayed` → **Try it out** → **Execute**: 배송이 멈춘 송장
+3. `POST /ask` → **Try it out** → 본문에 `{"question": "미출고 주문 몇 건이야?"}` → **Execute**: `tools_called` 에 고른 도구(`unshipped_orders`)가 나옵니다. 데모 모드라 숫자로 답하지는 않습니다.
+
 ## 하는 일
 
 ```
@@ -111,7 +119,8 @@ curl -s http://127.0.0.1:8000/orders/unshipped
 | 운영 질문 챗봇 `POST /ask` (읽기 전용 도구 호출) | 완료 · 키 없으면 데모 모드(도구 선택까지) |
 | 챗봇 평가(질문 30개) | 가짜 응답기 회귀 검사 30/30 · 실제 API(2026-12-17) 도구 선택 30/30 · 답 28/30 ([실패 2건](#챗봇-평가eval)) |
 | MySQL · Alembic · GitHub Actions CI | 완료 |
-| AWS 배포 · 스케줄 실행 (Lambda + EventBridge Scheduler) · Railway 웹 서버 | 설정 · 절차 준비 완료 · **실제 배포 전** ([배포 절차](docs/deploy.md)) |
+| Railway 웹 서버 (데모 모드 · [`/docs`](https://commerce-ops-automation-production.up.railway.app/docs)) | 배포 완료 (2026-12-17) |
+| AWS 배포 · 스케줄 실행 (Lambda + EventBridge Scheduler) | 설정 · 절차 준비 완료 · **실제 배포 전** ([배포 절차](docs/deploy.md)) |
 | Google Sheets 입출력 | 계획만 · 입력은 엑셀 유지 ([방향](docs/sheets-plan.md)) |
 
 샘플 데이터의 이름·주문·상품은 모두 `scripts/make_sample_data.py` 가 만든 가짜 데이터입니다.
