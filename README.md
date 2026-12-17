@@ -275,5 +275,5 @@ GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 **PR 하나로 보는 흐름 — [PR #10](https://github.com/aceben81/commerce-ops-automation/pull/10)(relay 같은 작업은 같은 창 · 끝난 창 닫기)**:
 앱이 [작업 파일 T-013](docs/tasks/T-013-relay-same-window.md)을 씀 → Code 가 계획을 보고하고 보류, 사람이 계획 승인 → Code 가 구현 · 시험 →
 Draft PR → reviewer 에이전트 리뷰 6차(1차 🟡5 · 2차 🟡3 · 3차 🟡5 · 4차 🟡2 · 5차 🟡2, 🔴 는 모두 0 · 6차 "문제 없음") —
-지적마다 "(AI 리뷰 반영)" 커밋, 그중 하나는 [ai-review-log](docs/ai-review-log.md) 에 기록 →
+코드 · 문서 지적은 "(AI 리뷰 반영)" 커밋으로 고치고(그중 하나는 [ai-review-log](docs/ai-review-log.md) 에 기록), PR 본문 지적은 본문을 고치고, CI · 시험 확인 지적은 결과를 확인해 기록 →
 push 권한 · `--no-verify` 막기처럼 사람이 정할 것은 작업 파일에 사람 결정으로 남김 → Ready → 사람이 병합.
