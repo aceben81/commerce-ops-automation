@@ -304,5 +304,7 @@ def test_settings_ask_human_for_merge_and_deny_force_and_main_push():
         "Bash(git push -f:*)",
         "Bash(git push origin main:*)",
         "Bash(git push origin HEAD:main:*)",
+        # T-013 리뷰 3차 결정: pre-push 를 건너뛰는 push 도 막는다.
+        "Bash(git push --no-verify:*)",
     } <= set(perms["deny"])
     assert not any(rule.startswith(("Bash(git push", "Bash(gh pr")) for rule in perms["allow"])

@@ -22,6 +22,7 @@
       "Bash(git push -f:*)",
       "Bash(git push origin main:*)",
       "Bash(git push origin HEAD:main:*)",
+      "Bash(git push --no-verify:*)",
       "Bash(cat .env:*)",
       "Bash(cat .env.*:*)"
     ]
