@@ -1,7 +1,7 @@
 # T-014 공개 마무리 — 관련 경험 · 실제 평가 결과 · 데모 GIF
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 보류 — docs/plan.md:11 고칠지 사람 결정(AI 리뷰 1차 🟡2) <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-014-public-final → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-17 — T-006 에서 사람이 채우기로 남긴 자리
@@ -86,6 +86,12 @@
 - `1c22a46` README 시험 개수 441 → 451(이번 시험 추가로 바뀐 값).
 점검: `scripts/check.sh` → CHECK_PASS(451 통과 · 2 skip), `scripts/check_names.sh`(현재 파일) → names: 0건.
 남은 것(사람): `docs/plan.md:11` 의 "실무 경험은 회사 이름 없이" 줄이 이번 결정과 어긋난다 — 범위 밖이라 고치지 않음, 고칠지 사람이 정할 것.
+Draft PR: #12. AI 리뷰 1차(head `d30aa6d`): 수정 필요(🔴 0건, 🟡 3건).
+- 🟡1 reviewer 환경에 pytest · ruff 가 없어 시험을 못 돌림 → head `d30aa6d` CI secrets · test (3.12) · test (3.13) 모두 pass 확인. 해소
+- 🟡2 `docs/plan.md:11` "회사 이름 없이 '실무 운영 경험'으로만"이 이번 결정과 어긋남 → 범위 밖이라 그대로, 사람 결정 대기(상태 보류 이유)
+- 🟡3 README PR 10 단락 "지적마다 (AI 리뷰 반영) 커밋"이 실제보다 넓음 → `2b0ca22` 로 코드 · 문서 지적 / PR 본문 지적 / CI · 시험 확인 지적을 나눠 적음
+- 남은 것: 🟡2 사람 결정 뒤 reviewer 2차 리뷰 → 문제 없음이면 Ready · 상태 검토. 할 일 마지막 칸은 그때 체크.
+점검(`2b0ca22` 뒤): `scripts/check.sh` → CHECK_PASS(451 통과 · 2 skip), `scripts/check_names.sh` → names: 0건.
 검증: scripts/check.sh → CHECK_PASS
 
 ## 사람 검토
