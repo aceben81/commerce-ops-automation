@@ -1,7 +1,7 @@
 # T-013 relay 같은 작업은 같은 창에서, 끝나면 창 닫기
 
 - 받는 곳: Claude Code
-- 상태: 보류 — 사람 결정 2건(push · PR 을 allow 에 넣을지, --no-verify main push 막을 방법) + 실제 창 확인 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-013-relay-same-window → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 사람 요청 "동일 아이디는 같은 창에서 진행하고, 완료되면 창 종료"
@@ -43,6 +43,10 @@
 - 계획 승인 (Akro 위임, 2026-12-17 채팅)
 - 결정 A: 추천안. Code 가 도는 이름표 탭은 앞으로 가져오고 맥 알림만(글자 입력 안 함)
 - 결정 B: 추천안. Code 를 죽이지 않고 알림 한 번, 사람이 /exit 한 뒤 셸만 남은 탭을 닫음
+- 리뷰 3차 결정(Akro, 2026-12-17 채팅 "추천대로"):
+  1) push · PR 만들기는 allow 에 넣지 않고 지금처럼 ask 에서만 뺀 상태로 둔다(자동 모드면 묻지 않음).
+  2) `.claude/settings.json` deny 에 `Bash(git push --no-verify:*)` 를 더한다. 공개 뒤 GitHub main 가지 보호는 사람이 켠다(README 에 한 줄).
+  3) 실제 Terminal 창 확인(같은 창 이어 받기 · 닫기)은 병합 뒤 T-006 때 사람이 본다. 이 PR 의 남은 위험으로 적는다.
 
 ## 지시 변경
 <!-- 지시보다 우선한다 -->
@@ -51,7 +55,7 @@
 - [ ] 계획대로 구현(결정 A · B 추천안), Draft PR, reviewer 리뷰
 - [x] 같은 PR 에서 `docs/tasks/T-012-relay-plist-path.md` 상태를 `완료` 로(PR 9 병합 2026-12-16)
 - [x] PR 본문은 `.github/pull_request_template.md` 칸 그대로(사람 칸은 비워 둠), reviewer 가 빠진 칸을 🟡로 지적하게 reviewer 점검 항목에 추가
-
+- [ ] 리뷰 3차 결정 3건 반영(결정 칸) → reviewer 다시 리뷰, 문제 없으면 Ready · 상태 검토
 
 ## AI 보고
 <!-- 한 일 · 커밋 · 남은 것. 결과 · 판단 근거만 — 로그 원문 · 화면 붙여넣기 · 토큰 수치 금지.
@@ -98,6 +102,11 @@
   - 🟡4 시험 확인: PR #10 CI secrets · test(3.12) · test(3.13) 모두 pass(head `aa06a28`).
   - 🟡5 실제 Terminal 창 확인: 사람이 relay 설치 뒤.
 - 다음 지시 1 은 [ ] 로 둠: reviewer 판정이 "문제 없음"이 아니어서 Ready 로 못 올림. 남은 🟡 는 사람 결정 2건 · 실제 창 확인 1건이라 Code 가 혼자 풀 수 없음 → 상태 보류. 결정이 오면 반영 뒤 reviewer 를 다시 돌린다.
+- 리뷰 3차 결정 반영(다음 지시 4, 결정 칸 2026-12-17):
+  - 1) push · PR 만들기: settings 를 바꾸지 않음(ask 에서만 뺀 지금 그대로). README 두 곳 문구("allow 도 아니라 실제로 묻는지는 권한 모드에 따름")가 이미 결정과 맞아 그대로 둠.
+  - 2) `6cbbe5a`: settings deny 에 `Bash(git push --no-verify:*)` 추가 · settings 시험에 기대값 추가(고치기 전 settings 로 실패 확인) · README 두 곳에 "`--no-verify` 를 뒤에 붙인 모양은 설정 deny 가 못 막으니 공개 뒤 GitHub main 가지 보호는 사람이 켠다" 한 줄.
+  - 3) 실제 Terminal 창 확인(같은 창 이어 받기 · 닫기)은 병합 뒤 T-006 때 사람이 봄 → PR 본문에 남은 위험으로 적음.
+  - 이 worktree 에 .venv 가 없어 시험 · check 는 메인 폴더의 .venv 도구로 돌림.
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
