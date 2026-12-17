@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import Body, Depends, FastAPI, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app import api_docs as d
+from app import api_docs as docs
 from app import assistant, queries
 from app.channels.excel import ExcelFormatError, read_orders_xlsx
 from app.config import get_settings
@@ -23,7 +23,7 @@ SessionLocal = make_session_factory(engine)
 # 키가 없으면 가짜 응답기(데모 모드)로 돈다. 고른 공급자는 get_provider 가 로그로 남긴다
 llm_provider = get_provider()
 
-app = FastAPI(title="commerce-ops-automation", description=d.app_description(settings), openapi_tags=d.OPENAPI_TAGS)
+app = FastAPI(title="commerce-ops-automation", description=docs.app_description(settings), openapi_tags=docs.OPENAPI_TAGS)
 
 
 def get_session():
@@ -44,17 +44,17 @@ def get_llm() -> LLMProvider:
 LLM = Annotated[LLMProvider, Depends(get_llm)]
 
 
-@app.get("/health", tags=[d.TAG_STATUS], summary="서버 상태 확인", response_model=d.HealthOut)
+@app.get("/health", tags=[docs.TAG_STATUS], summary="서버 상태 확인", response_model=docs.HealthOut)
 def health():
     return {"ok": True}
 
 
 @app.get(
     "/orders/unshipped",
-    tags=[d.TAG_ORDERS],
+    tags=[docs.TAG_ORDERS],
     summary="미출고 주문 조회",
-    description=d.unshipped_description(settings),
-    response_model=list[d.UnshippedOrderOut],
+    description=docs.unshipped_description(settings),
+    response_model=list[docs.UnshippedOrderOut],
 )
 def unshipped(session: DB):
     return queries.unshipped_orders(session, settings, current_time())
@@ -62,10 +62,10 @@ def unshipped(session: DB):
 
 @app.get(
     "/shipments/delayed",
-    tags=[d.TAG_SHIPMENTS],
+    tags=[docs.TAG_SHIPMENTS],
     summary="배송 지연(멈춘 송장) 조회",
-    description=d.delayed_description(settings),
-    response_model=list[d.DelayedShipmentOut],
+    description=docs.delayed_description(settings),
+    response_model=list[docs.DelayedShipmentOut],
 )
 def delayed(session: DB):
     return queries.delayed_shipments(session, settings, current_time())
@@ -73,10 +73,10 @@ def delayed(session: DB):
 
 @app.get(
     "/inventory/low-stock",
-    tags=[d.TAG_INVENTORY],
+    tags=[docs.TAG_INVENTORY],
     summary="품절 임박 상품 조회",
-    description=d.low_stock_description(settings),
-    response_model=list[d.LowStockOut],
+    description=docs.low_stock_description(settings),
+    response_model=list[docs.LowStockOut],
 )
 def low_stock(session: DB):
     return queries.low_stock(session, settings, current_time())
@@ -84,10 +84,10 @@ def low_stock(session: DB):
 
 @app.get(
     "/inventory/reorder",
-    tags=[d.TAG_INVENTORY],
+    tags=[docs.TAG_INVENTORY],
     summary="발주 추천 수량(계산만)",
-    description=d.reorder_description(settings),
-    response_model=list[d.ReorderOut],
+    description=docs.reorder_description(settings),
+    response_model=list[docs.ReorderOut],
 )
 def reorder(session: DB):
     return queries.reorder_suggestions(session, settings, current_time())
@@ -95,11 +95,11 @@ def reorder(session: DB):
 
 @app.post(
     "/orders/upload-xlsx",
-    tags=[d.TAG_ORDERS],
+    tags=[docs.TAG_ORDERS],
     summary="엑셀(.xlsx) 주문 올리기",
-    description=d.UPLOAD_DESCRIPTION,
-    response_model=d.UploadOut,
-    responses=d.UPLOAD_ERRORS,
+    description=docs.UPLOAD_DESCRIPTION,
+    response_model=docs.UploadOut,
+    responses=docs.UPLOAD_ERRORS,
 )
 async def upload_xlsx(file: UploadFile, session: DB):
     if not (file.filename or "").endswith(".xlsx"):
@@ -117,13 +117,13 @@ async def upload_xlsx(file: UploadFile, session: DB):
 
 @app.post(
     "/ask",
-    tags=[d.TAG_ASK],
+    tags=[docs.TAG_ASK],
     summary="운영 질문하기(읽기 전용 챗봇)",
-    description=d.ASK_DESCRIPTION,
-    response_model=d.AskOut,
-    responses=d.ASK_ERRORS,
+    description=docs.ASK_DESCRIPTION,
+    response_model=docs.AskOut,
+    responses=docs.ASK_ERRORS,
 )
-def ask(body: Annotated[d.AskIn, Body(openapi_examples=d.ASK_EXAMPLES)], session: DB, llm: LLM):
+def ask(body: Annotated[docs.AskIn, Body(openapi_examples=docs.ASK_EXAMPLES)], session: DB, llm: LLM):
     """운영 질문 챗봇. 읽기 전용 도구만 부른다. 데모 모드면 답 첫 줄에 안내를 붙인다."""
     try:
         r = assistant.run(body.question, provider=llm, session=session, settings=settings, now=current_time())
