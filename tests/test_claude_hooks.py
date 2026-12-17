@@ -292,11 +292,17 @@ def test_stop_merges_next_instruction_reason_with_others(tmp_path):
 # ---------------------------------------------------------------- settings.json 권한(T-010)
 
 
-def test_settings_ask_human_for_push_and_merge_and_keep_force_push_denied():
+def test_settings_ask_human_for_merge_and_deny_force_and_main_push():
     settings = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
     perms = settings["permissions"]
-    assert {"Bash(git push:*)", "Bash(gh pr merge:*)"} <= set(
-        perms["ask"]
-    )  # T-013: PR 만들기 · Ready 는 ask 에서 뺌(Draft PR → reviewer → Ready 흐름)
-    assert {"Bash(git push --force:*)", "Bash(git push --force-with-lease:*)", "Bash(git push -f:*)"} <= set(perms["deny"])
+    # T-013(사람 결정): push · Draft PR · Ready 는 묻지 않고 병합만 사람 승인.
+    # main 직접 push 는 .githooks/pre-push 에서도 막는다.
+    assert "Bash(gh pr merge:*)" in perms["ask"]
+    assert {
+        "Bash(git push --force:*)",
+        "Bash(git push --force-with-lease:*)",
+        "Bash(git push -f:*)",
+        "Bash(git push origin main:*)",
+        "Bash(git push origin HEAD:main:*)",
+    } <= set(perms["deny"])
     assert not any(rule.startswith(("Bash(git push", "Bash(gh pr")) for rule in perms["allow"])

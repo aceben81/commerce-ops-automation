@@ -1,7 +1,22 @@
 #!/usr/bin/env bash
-# push 전: gh 활성 계정이 aceben81 인지 보고, push 할 커밋만 gitleaks 로 검사한다. gitleaks 가 없으면 경고만 하고 통과(결정: 2026-12-14).
+# push 전: main 으로 직접 push 를 막고(T-013), gh 활성 계정이 aceben81 인지 보고, push 할 커밋만 gitleaks 로 검사한다. gitleaks 가 없으면 경고만 하고 통과(결정: 2026-12-14).
 # scripts/setup-dev.sh 가 `git config core.hooksPath .githooks` 로 켠다.
 set -uo pipefail
+
+# stdin: <local ref> <local sha> <remote ref> <remote sha> — 아래 두 곳에서 쓰므로 먼저 모두 읽는다.
+refs=""
+while IFS= read -r line; do
+  refs+="$line"$'\n'
+done
+
+# 0) main 으로 직접 push 금지(삭제 포함). 작업은 feature/T-NNN 가지 → PR → 사람 병합(CLAUDE.md).
+#    Claude Code 설정(deny)은 명령 모양만 보므로, 가지 이름을 바꿔 쓴 push 도 여기서 막는다.
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "pre-push: main 으로 직접 push 는 막혀 있습니다. feature/T-NNN 가지로 push 하고 PR 을 올리세요." >&2
+    exit 1
+  fi
+done <<<"$refs"
 
 # 1) gh 활성 계정 확인(맥에 GitHub 계정이 둘 — 결정 2026-12-16). gh 가 없으면 경고만.
 #    한계: 보는 것은 gh 의 활성 계정이다. git 자격 증명(키체인)이 다른 계정이면 그건 잡지 못한다.
@@ -25,8 +40,8 @@ fi
 
 zero="0000000000000000000000000000000000000000"
 status=0
-# stdin: <local ref> <local sha> <remote ref> <remote sha>
 while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ -z "$local_sha" ] && continue          # 빈 줄
   [ "$local_sha" = "$zero" ] && continue # 원격 가지 삭제
   if [ "$remote_sha" = "$zero" ]; then
     range="$local_sha --not --remotes" # 새 가지: 원격에 아직 없는 커밋
@@ -36,7 +51,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   if ! gitleaks git --no-banner --redact --log-opts="$range" .; then
     status=1
   fi
-done
+done <<<"$refs"
 
 if [ "$status" -ne 0 ]; then
   echo "pre-push: gitleaks 가 비밀값을 찾아 push 를 막았습니다." >&2
