@@ -193,7 +193,7 @@ Claude Desktop · Claude Code에서 운영 데이터를 묻는 데 쓰는 **읽�
 ### 테스트
 
 ```bash
-pytest -q                               # 441개 통과 · 2개 skip(실제 API 시험, --live 로만 돈다)
+pytest -q                               # 451개 통과 · 2개 skip(실제 API 시험, --live 로만 돈다)
 ruff check . && ruff format --check .
 ```
 
