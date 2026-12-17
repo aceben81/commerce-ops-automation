@@ -271,3 +271,9 @@ GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 - [docs/tasks/](docs/tasks/): 작업 지시 파일(T-NNN) — 지시는 앱, 구현은 Claude Code, 검토 · 병합은 사람
 - 작업 파일 흐름: 앱이 계획(작업 파일) → Code가 구현하고 작업 파일의 상태 · AI 보고 칸 갱신 → reviewer 리뷰 → 사람이 병합. 병합은 사람 승인(설정 ask). push · Draft PR 만들기 · Ready 는 ask 목록에서 뺐다(allow 도 아니라 실제로 묻는지는 권한 모드에 따름). Ready 는 reviewer 판정이 "문제 없음"일 때만. main 직접 push · force push 는 설정 deny와 [pre-push](.githooks/pre-push)가 막는다. `git push --no-verify ...` 도 설정 deny 가 막지만 다른 모양(예: `git push -u origin main --no-verify`)은 못 막으므로, 저장소 공개 뒤 GitHub main 가지 보호는 사람이 켠다, 커밋 전 gitleaks · 이름 검사([pre-commit](.githooks/pre-commit)), 자동 창 띄우기는 [relay](docs/tasks/README.md#자동-실행relay-맥-전용)
 - PR 흐름: Draft PR → [reviewer 에이전트](.claude/agents/reviewer.md)(읽기 전용, [전용 훅](.claude/hooks/reviewer_bash_guard.py)으로 Bash 허용 목록만)가 리뷰 코멘트 → 고칠 것 반영 → Ready → 사람이 확인 · 병합
+
+**PR 하나로 보는 흐름 — [PR #10](https://github.com/aceben81/commerce-ops-automation/pull/10)(relay 같은 작업은 같은 창 · 끝난 창 닫기)**:
+앱이 [작업 파일 T-013](docs/tasks/T-013-relay-same-window.md)을 씀 → Code 가 계획을 보고하고 보류, 사람이 계획 승인 → Code 가 구현 · 시험 →
+Draft PR → reviewer 에이전트 리뷰 6차(1차 🟡5 · 2차 🟡3 · 3차 🟡5 · 4차 🟡2 · 5차 🟡2, 🔴 는 모두 0 · 6차 "문제 없음") —
+지적마다 "(AI 리뷰 반영)" 커밋, 그중 하나는 [ai-review-log](docs/ai-review-log.md) 에 기록 →
+push 권한 · `--no-verify` 막기처럼 사람이 정할 것은 작업 파일에 사람 결정으로 남김 → Ready → 사람이 병합.
