@@ -1,7 +1,7 @@
 # T-013 relay 같은 작업은 같은 창에서, 끝나면 창 닫기
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 보류 — 사람 결정 2건(push · PR 을 allow 에 넣을지, --no-verify main push 막을 방법) + 실제 창 확인 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-013-relay-same-window → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 사람 요청 "동일 아이디는 같은 창에서 진행하고, 완료되면 창 종료"
@@ -80,16 +80,24 @@
 - push 전 `gh auth status` 활성 계정 = aceben81 확인.
 - Draft PR: #10. 그 뒤 `f0276bb`: reviewer 템플릿 점검에서 AI 리뷰 칸(리뷰 뒤에 채움)은 비어도 되게 고침(안 그러면 늘 🟡).
 - (해결됨, 아래 settings.json 결정 줄) 그때 남은 것: 사람이 채팅에서 `.claude/settings.json` 변경(ask 에서 `gh pr create` · `gh pr ready` 뺌)도 이 PR 에 넣으라고 함. 그 변경만 넣으면 `tests/test_claude_hooks.py` 의 ask 시험이 실패하고(전체 pytest 1 실패) README "PR 만들기 · Ready 는 사람 승인" 줄과 어긋남. 시험 · README 도 같이 바꿀지(사람 승인 단계를 줄이는 변경) 사람 답을 기다림. settings 가 들어오면 리뷰를 다시 해야 하므로 reviewer 는 그 뒤에 한 번 돌림. settings.json 은 아직 커밋 안 함.
-- settings.json 결정(사람, 2026-12-17 채팅 "settings.json 포함하고 시험과 README도 맞춰 고친 뒤 reviewer 리뷰까지"): `5c64927` 에 settings.json · `tests/test_claude_hooks.py` ask 시험 · README 두 곳을 같이 넣음. push · 병합은 그대로 ask, force push 는 deny.
+- settings.json 결정(사람, 2026-12-17 채팅 "settings.json 포함하고 시험과 README도 맞춰 고친 뒤 reviewer 리뷰까지"): `5c64927` 에 settings.json · `tests/test_claude_hooks.py` ask 시험 · README 두 곳을 같이 넣음. push · 병합은 그대로 ask, force push 는 deny. (뒤에 `5e14cc0` 에서 push 도 ask 에서 빠짐 — 아래 push 결정 줄)
 - AI 리뷰 1차(head `5c64927`): 수정 필요(🔴 0, 🟡 5). 반영:
   - 🟡1 settings 결정 기록 없음 · 보고가 낡음 → 위 settings.json 결정 줄(사람 채팅 인용) · 낡은 줄에 "해결됨" 표시. "결정(사람)" 칸은 사람 · 앱 칸이라 Code 가 쓰지 않음.
   - 🟡2 ask 시험 이름 → `529ef11` 이름을 push · merge 로.
   - 🟡3 PR 본문 범위 · check 줄 → 본문 갱신(커밋 목록 전부, check 는 마지막 커밋 뒤 새로 돌린 줄).
   - 🟡4 같은 주기에 닫고 새 창 → `8f295e1` 고침 + 시험(고치기 전 코드로 실패 확인), docs/ai-review-log.md 기록.
   - 🟡5 실제 창 조작 미실행 · tty 시각으로 본 입출력 없음이 Code 화면 다시 그리기로 끝내 안 닫힐 수 있음 → 코드로 풀 수 없고 사람이 relay 설치 뒤 실제 창으로 확인할 일. 안 닫히는 쪽으로만 틀리므로(닫으면 안 될 창을 닫지는 않음) 안전 쪽.
+  - (2차 · 3차 리뷰도 같은 환경 문제로 시험 못 돌림. CI 로 대신 확인 — 아래)
   - reviewer 가 시험을 못 돌림: worktree 에 .venv 가 없고 reviewer 훅이 절대 경로 pytest 를 막음. 환경 문제로 남김(훅 · 권한은 고치지 않음).
 - AI 리뷰 2차(head `1fc1069`): 수정 필요(🔴 0, 🟡 3). 🟡1 settings 결정 날짜를 2026-12-18 로 잘못 적음 → 2026-12-17 로 고침(작업 파일 · PR 본문). 🟡2 reviewer 가 시험을 못 돌림(환경) · 🟡3 실제 창 확인 → 둘 다 사람 확인으로 남김(1차 🟡5 와 같은 것).
 - push 결정(사람, 2026-12-17 채팅 "settings.json 에서 일반 push 도 묻지 않게 바꿨어. main 직접 push 는 .githooks/pre-push 에서도 막고"): `5e14cc0`. settings 는 사람이 바꾼 그대로 커밋(ask 는 `gh pr merge` 만, deny 에 `git push origin main` · `git push origin HEAD:main` 추가). pre-push 는 원격 ref 가 `refs/heads/main` 이면 삭제 포함 막음(가지 이름을 바꿔 쓴 push 처럼 설정 deny 의 명령 모양으로 못 잡는 경우까지). 시험: main 막기 3개(고치기 전 hook 으로 3개 모두 실패 확인) · 다른 가지 · `main-notes` · 태그 `main` 은 통과 3개. ask 시험은 이름 · 기대값을 새 규칙에 맞춤. README 두 곳 갱신.
+- AI 리뷰 3차(head `aa06a28`): 수정 필요(🔴 0, 🟡 5). 반영:
+  - 🟡1 README 두 곳이 "push · Draft PR · Ready 는 묻지 않음"이라 썼지만 settings 는 ask 에서 뺐을 뿐 allow 가 아님 → 문구를 실제대로 고침(권한 모드에 따라 물을 수 있음). allow 에 넣을지는 사람 결정(권한 설정은 Code 가 바꾸지 않음).
+  - 🟡2 `git push --no-verify origin main` 은 pre-push 를 건너뛰고 deny 명령 모양에도 안 걸림 → README 에 한계를 적음. 막을 방법(deny 에 `--no-verify` 형태 추가 / GitHub main 가지 보호)은 사람 결정.
+  - 🟡3 작업 파일 낡은 "push 는 그대로 ask" 줄에 뒤 변경 표시, PR 본문에 `aa06a28` 추가.
+  - 🟡4 시험 확인: PR #10 CI secrets · test(3.12) · test(3.13) 모두 pass(head `aa06a28`).
+  - 🟡5 실제 Terminal 창 확인: 사람이 relay 설치 뒤.
+- 다음 지시 1 은 [ ] 로 둠: reviewer 판정이 "문제 없음"이 아니어서 Ready 로 못 올림. 남은 🟡 는 사람 결정 2건 · 실제 창 확인 1건이라 Code 가 혼자 풀 수 없음 → 상태 보류. 결정이 오면 반영 뒤 reviewer 를 다시 돌린다.
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
