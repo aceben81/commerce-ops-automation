@@ -1,7 +1,7 @@
 # T-006 공개 준비 — README 정리 · 공개 기준 · 남은 정리
 
 - 받는 곳: Claude Code
-- 상태: 보류 — reviewer 리뷰 결과 대기(Draft PR 11) <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 보류 — 작업 파일 결정 줄의 이름(위임자 표기)을 공개해도 되는지 사람 확인 필요(AI 리뷰 🟡) <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-006-public-readme → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-17 — 계획 docs/plan.md "순서" 6번, 공개 목표 2026-12-17
@@ -85,6 +85,10 @@
 - 공개 전 점검(이번에 새로 돌림): `scripts/check.sh` → CHECK_PASS(ruff · pytest 441 통과 2 skip · gitleaks 전체 이력 · 작업 폴더 모두 leaks 0건), `scripts/check_names.sh`(현재 파일) → 0건.
 - push 전 `gh auth status` 활성 계정 = aceben81 확인.
 - Draft PR 11 올림, reviewer 에이전트 리뷰 진행 중. 결과를 받기 전이라 "다음 지시" 항목은 아직 [ ]. 판정이 문제 없음이면 Ready · 상태 검토로 바꾸고, 지적이 있으면 반영한 뒤 다시 리뷰.
+- AI 리뷰 1차(PR 11 코멘트): 수정 필요 — 🔴 0 · 🟡 2.
+  - 🟡1 검증 재현 안 됨(로컬 커밋이 PR 에 없었음) → 반영: 지금 HEAD 에서 `scripts/check.sh` 다시 돌려 CHECK_PASS(441 통과 · 2 skip), PR CI(secrets · test 3.12 · 3.13) 초록 확인, 로컬 커밋 push.
+  - 🟡2 "## 결정" 의 "계획 승인" 줄에 사람 이름(별칭)으로 보이는 단어 → 이 줄은 앱이 쓴 사람 결정 칸이라 Code 가 고치지 않음. `check_names.sh` 현재 파일은 0건(목록에 없음). 공개해도 되는지 사람이 정해야 함 — 안 되면 "사람 위임" 같은 표기로 바꾸기.
+  - 판정이 "문제 없음"이 아니라 Ready 로 바꾸지 않음. "다음 지시" 항목은 이 때문에 [ ] 로 둠. 🟡2 결정 뒤 다시 리뷰 → 문제 없음이면 Ready · 상태 검토.
 - 남은 것(사람): "실무 운영 경험" 문장, 데모 GIF, `scripts/eval.py --live` 결과 표, 공개 뒤 GitHub main 가지 보호.
 
 ## 사람 검토
