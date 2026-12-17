@@ -295,6 +295,8 @@ def test_stop_merges_next_instruction_reason_with_others(tmp_path):
 def test_settings_ask_human_for_push_and_pr_and_keep_force_push_denied():
     settings = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
     perms = settings["permissions"]
-    assert {"Bash(git push:*)", "Bash(gh pr create:*)", "Bash(gh pr ready:*)", "Bash(gh pr merge:*)"} <= set(perms["ask"])
+    assert {"Bash(git push:*)", "Bash(gh pr merge:*)"} <= set(
+        perms["ask"]
+    )  # T-013: PR 만들기 · Ready 는 ask 에서 뺌(Draft PR → reviewer → Ready 흐름)
     assert {"Bash(git push --force:*)", "Bash(git push --force-with-lease:*)", "Bash(git push -f:*)"} <= set(perms["deny"])
     assert not any(rule.startswith(("Bash(git push", "Bash(gh pr")) for rule in perms["allow"])
