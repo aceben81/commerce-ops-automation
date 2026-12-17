@@ -1,7 +1,7 @@
 # T-013 relay 같은 작업은 같은 창에서, 끝나면 창 닫기
 
 - 받는 곳: Claude Code
-- 상태: 진행 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 보류 — reviewer 리뷰 전 사람 결정 필요(.claude/settings.json 포함 여부) <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-013-relay-same-window → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-16 — 사람 요청 "동일 아이디는 같은 창에서 진행하고, 완료되면 창 종료"
@@ -78,6 +78,8 @@
   - 시험: `tests/test_relay.py` 기존 시험은 가짜 Launcher 대신 가짜 TerminalPort 로 바꿨다(지우거나 skip 한 것 없음, 이름 그대로). `test_code_running_in_reads_lsof_cwd_only` 는 없앤 함수의 시험이라 `test_is_code_args` · `test_find_code_processes_*` 로 바꿨다. 새 시험: 지시 6번 항목 전부 + 이름표 기록 형식 · relay.off 면 안 닫음 · 탭 여럿 · 셸이 다른 폴더 · 사람이 창을 닫음 · 이름표 기록 없으면 Terminal 안 물음.
 - 다음 지시 3: reviewer 점검 항목에 PR 본문 템플릿 칸 확인(빠진 칸 · AI 칸 비움 → 🟡, 사람 칸은 비어 있어도 됨) + `tests/test_reviewer_agent.py` 시험 하나.
 - push 전 `gh auth status` 활성 계정 = aceben81 확인.
+- Draft PR: #10. 그 뒤 `f0276bb`: reviewer 템플릿 점검에서 AI 리뷰 칸(리뷰 뒤에 채움)은 비어도 되게 고침(안 그러면 늘 🟡).
+- 남은 것(다음 지시 1의 reviewer 리뷰): 사람이 채팅에서 `.claude/settings.json` 변경(ask 에서 `gh pr create` · `gh pr ready` 뺌)도 이 PR 에 넣으라고 함. 그 변경만 넣으면 `tests/test_claude_hooks.py` 의 ask 시험이 실패하고(전체 pytest 1 실패) README "PR 만들기 · Ready 는 사람 승인" 줄과 어긋남. 시험 · README 도 같이 바꿀지(사람 승인 단계를 줄이는 변경) 사람 답을 기다림. settings 가 들어오면 리뷰를 다시 해야 하므로 reviewer 는 그 뒤에 한 번 돌림. settings.json 은 아직 커밋 안 함.
 - 검증: `scripts/check.sh` → CHECK_PASS
 
 ## 사람 검토
