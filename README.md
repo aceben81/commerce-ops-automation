@@ -2,7 +2,23 @@
 
 **여러 판매채널 주문을 한곳에 모으고, 송장을 붙이고, 안 나간 주문·멈춘 배송·떨어져 가는 재고를 매일 아침 Slack으로 알려 주는 업무 자동화 데모입니다.**
 
-<!-- TODO: 실행 GIF (Slack 알림 화면 + Claude에게 "오늘 미출고 몇 건?" 묻는 장면) -->
+## 이 저장소가 보여 주는 것
+
+1. **AI 개발 도구(Claude Code)로 개발하는 방식** — 규칙([CLAUDE.md](CLAUDE.md)) · [훅](.claude/hooks/) · [스킬](.claude/skills/) ·
+   기계 검사 한 줄([scripts/check.sh](scripts/check.sh)) · 작업 지시와 AI 보고([docs/tasks/](docs/tasks/))
+2. **AI가 쓴 코드를 사람이 검토 · 수정** — Draft PR → [reviewer 에이전트](.claude/agents/reviewer.md) 리뷰 → 사람이 확인 · 병합,
+   찾아 고친 문제 기록([docs/ai-review-log.md](docs/ai-review-log.md)), [PR 템플릿](.github/pull_request_template.md)
+3. **AI API로 업무 자동화 · 챗봇** — 도구 호출 챗봇(`POST /ask`, 읽기 전용 도구) · 매일 알림 요약 · 배송 지연 안내 초안 ·
+   [질문 30개 평가](#챗봇-평가eval)
+
+## 실무 운영 경험
+
+<!-- 사람이 고침: 회사 이름 · 숫자 없이 2~3줄. 아래는 자리 표시 틀이다 -->
+_(작성 예정)_ 커머스 운영 실무에서 매일 반복하던 주문 취합 · 송장 등록 · 미출고 확인을 왜 자동화 대상으로 골랐는지 적습니다.
+
+## 데모 화면
+
+> 데모 GIF — 사람이 추가 예정 (Slack 알림 화면 + "오늘 미출고 몇 건?" 묻는 장면)
 
 ## 하는 일
 
@@ -34,6 +50,52 @@
 • 주문 없음: smartstore:2026999999
 ```
 
+## API 키 없이 해 보기 (데모 모드 주문 조회)
+
+키가 없으면 LLM 대신 가짜 응답기(데모 모드)로 돕니다. 아래 출력은 새로 복제한 저장소에서 그대로 돌려 나온 것입니다.
+
+```bash
+git clone <이 저장소> && cd commerce-ops-automation
+python -m venv .venv && . .venv/bin/activate
+pip install ".[dev]"
+
+# 1) 샘플 데이터 넣기 + 하루치 작업 (SQLite ./local.db, 위의 알림이 콘솔에 나옴)
+DEMO_NOW=2026-12-14T09:00:00 python -m app.jobs
+
+# 2) API 서버
+DEMO_NOW=2026-12-14T09:00:00 uvicorn app.api:app      # 다른 터미널에서 아래 3) 4)
+```
+
+3) 운영 질문 — 데모 모드는 **어떤 도구를 고르는지**까지 보여 줍니다. 숫자로 답하는 것은 실제 API(키 연결) 때입니다.
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' -d '{"question": "오늘 미출고 몇 건?"}'
+```
+
+```json
+{"answer":"데모 모드 — 실제 AI 아님(API 키 미연결)\n미출고 주문 목록을 조회했습니다. 조회 결과를 기준으로 답합니다.","mode":"demo","tools_called":["unshipped_orders"],"usage":{"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0},"latency_ms":5}
+```
+
+| 질문 | 고른 도구(`tools_called`) | 답(첫 줄 데모 안내 다음) |
+|---|---|---|
+| 오늘 미출고 몇 건? | `unshipped_orders` | 미출고 주문 목록을 조회했습니다. 조회 결과를 기준으로 답합니다. |
+| 배송 지연된 주문 있어? | `delayed_shipments` | 배송 지연 목록을 조회했습니다. 조회 결과를 기준으로 답합니다. |
+| 발주해야 할 상품 알려줘 | `reorder_suggestions` | 발주 추천 수량을 조회했습니다. 실제 발주는 사람이 승인해야 합니다. |
+
+`latency_ms` 는 실행마다 다릅니다.
+
+4) 도구가 읽는 숫자는 조회 API 로 바로 볼 수 있습니다(LLM 없음).
+
+```bash
+curl -s http://127.0.0.1:8000/orders/unshipped
+```
+
+```json
+[{"channel":"smartstore","channel_order_id":"2026000005","ordered_at":"2026-11-17T19:00:00","days_waiting":26},{"channel":"smartstore","channel_order_id":"2026000017","ordered_at":"2026-11-26T07:00:00","days_waiting":18},{"channel":"smartstore","channel_order_id":"2026000040","ordered_at":"2026-12-07T15:00:00","days_waiting":6}]
+```
+
+나머지 조회: `/shipments/delayed` · `/inventory/low-stock` · `/inventory/reorder`, 전체 목록은 `http://127.0.0.1:8000/docs`.
+
 ## 현재 상태
 
 | 항목 | 상태 |
@@ -45,9 +107,11 @@
 | Slack 알림 | 완료 (웹훅 URL 없으면 콘솔 출력) |
 | MCP 서버 (읽기 전용 4개 도구) | 완료 |
 | 알림 맨 위 한 단락 요약 · 배송 지연 안내 초안 (LLM) | 완료 · 키 없으면 데모 모드 · **초안은 저장만, 발송 기능 없음** |
+| 운영 질문 챗봇 `POST /ask` (읽기 전용 도구 호출) | 완료 · 키 없으면 데모 모드(도구 선택까지) |
+| 챗봇 평가(질문 30개) | 가짜 응답기 회귀 검사 완료 · 실제 API 결과는 사람이 채움 |
 | MySQL · Alembic · GitHub Actions CI | 완료 |
 | AWS 배포 · 스케줄 실행 (Lambda + EventBridge Scheduler) · Railway 웹 서버 | 설정 · 절차 준비 완료 · **실제 배포 전** ([배포 절차](docs/deploy.md)) |
-| Google Sheets 입출력 | 예정 |
+| Google Sheets 입출력 | 계획만 · 입력은 엑셀 유지 ([방향](docs/sheets-plan.md)) |
 
 샘플 데이터의 이름·주문·상품은 모두 `scripts/make_sample_data.py` 가 만든 가짜 데이터입니다.
 
@@ -128,7 +192,7 @@ Claude Desktop · Claude Code에서 운영 데이터를 묻는 데 쓰는 **읽�
 ### 테스트
 
 ```bash
-pytest -q                               # 25개
+pytest -q                               # 441개 통과 · 2개 skip(실제 API 시험, --live 로만 돈다)
 ruff check . && ruff format --check .
 ```
 
@@ -147,8 +211,11 @@ python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROP
 
 | 날짜 | 응답기 · 모델 | 결과 | 평균 지연 | 평균 토큰 |
 |---|---|---|---|---|
-| 2026-12-14 | eval 가짜 응답기 `eval-fake-v1` | 회귀 검사 통과 30/30 | 해당 없음 | 해당 없음 |
-| — | Anthropic `claude-sonnet-5-5` (`--live`) | 아직 안 돌림 (사람이 로컬에서 실행 예정) | — | — |
+| 2026-12-17 | eval 가짜 응답기 `eval-fake-v1` | 회귀 검사 통과 30/30 | 해당 없음 | 해당 없음 |
+| _(사람이 채움)_ | Anthropic `claude-sonnet-5-5` (`--live`) | _(사람이 채움 — 도구 선택 정확도 · 답 정확도)_ | _(사람이 채움)_ | _(사람이 채움)_ |
+
+<!-- 사람이 채움: scripts/eval.py --live 를 Console API 키로 돌린 뒤 위 줄에 결과 표만 옮긴다. 수치는 실제 실행 결과만 -->
+
 
 가짜 응답기는 키워드로 도구를 고르고 도구 결과의 숫자로 답을 쓰는 결정적 대본이라, 이 결과는 모델 품질이 아니라
 루프 · 도구 · DB · 채점이 깨지지 않았는지 보는 회귀 검사입니다. 정확도(도구 선택 · 답)는 `--live` 결과에만 씁니다.
@@ -193,7 +260,7 @@ GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 이 저장소는 Claude Code로 만들었고, AI가 지킬 규칙과 반복 작업 절차를 저장소에 같이 둡니다.
 
 - [CLAUDE.md](CLAUDE.md): 비밀정보·실제 데이터 금지, DB 변경 전 백업, 테스트 범위, 커밋 규칙
-- [.claude/skills/](.claude/skills/): 새 판매채널 어댑터 추가, 주문 데이터 검증
+- [.claude/skills/](.claude/skills/): 새 판매채널 어댑터 추가, 주문 데이터 검증, AI PR 검토 체크리스트(review-ai-diff)
 - [docs/ai-review-log.md](docs/ai-review-log.md): AI가 만든 코드에서 찾아 고친 문제 기록
 - [.claude/settings.json](.claude/settings.json): 훅(비밀 파일 출력 막기 · 파일을 바꾼 세션은 `검증:` 줄 없이 끝내지 못함)과 허용·금지 명령
 - [scripts/check.sh](scripts/check.sh): ruff · pytest · gitleaks 를 한 번에 돌리고 마지막 줄 `CHECK_PASS` / `CHECK_FAIL <단계>` (처음 준비는 [scripts/setup-dev.sh](scripts/setup-dev.sh))
