@@ -1,7 +1,7 @@
 # T-006 공개 준비 — README 정리 · 공개 기준 · 남은 정리
 
 - 받는 곳: Claude Code
-- 상태: 검토 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
+- 상태: 완료 <!-- 대기 · 진행 · 검토 · 완료 · 보류. Code가 시작하면 진행, PR을 Ready로 올릴 준비가 되면 검토, 병합 뒤 사람이 완료.
   보류는 "보류 — 이유". relay(scripts/relay.py)는 정확히 "대기"(뒤에 설명 없음)인 작업만 집는다 -->
 - 가지: feature/T-006-public-readme → Draft PR → reviewer 에이전트 → Ready → 사람 병합(T-009 흐름)
 - 만든 곳: Claude 앱 · 2026-12-17 — 계획 docs/plan.md "순서" 6번, 공개 목표 2026-12-17

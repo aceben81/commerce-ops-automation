@@ -134,7 +134,8 @@ def run_live(questions, env: Mapping[str, str], ask: Callable[[str], str]) -> in
         answer = ask("진행할까요? [y/N] ")
     except EOFError:
         answer = ""
-    if answer.strip().lower() not in ("y", "yes"):
+    # 한글 입력 상태에서 y 자리를 치면 "ㅛ" 가 들어가므로 y 로 받는다.
+    if answer.strip().lower() not in ("y", "yes", "ㅛ"):
         print("취소했습니다. 실제 API 를 부르지 않았습니다.")
         return 1
 

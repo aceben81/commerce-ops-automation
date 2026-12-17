@@ -11,14 +11,15 @@
 3. **AI API로 업무 자동화 · 챗봇** — 도구 호출 챗봇(`POST /ask`, 읽기 전용 도구) · 매일 알림 요약 · 배송 지연 안내 초안 ·
    [질문 30개 평가](#챗봇-평가eval)
 
-## 실무 운영 경험
+## 관련 경험
 
-<!-- 사람이 고침: 회사 이름 · 숫자 없이 2~3줄. 아래는 자리 표시 틀이다 -->
-_(작성 예정)_ 커머스 운영 실무에서 매일 반복하던 주문 취합 · 송장 등록 · 미출고 확인을 왜 자동화 대상으로 골랐는지 적습니다.
+영카트 기반 쇼핑몰을 운영하며 이카운트 ERP와 판매·재고 데이터를 연동해 자동으로 처리했고, fifty2nd에서도 같은 흐름을 자동화했습니다. B2B 제약 유통에서는 엑셀로 하던 주문·재고 관리를 DB 기반으로 옮겼고, Send Anywhere 개발에서는 배포와 반복 작업을 자동화했습니다. 이 저장소는 그 경험을 바탕으로 커머스 운영 흐름(주문 수집, 송장, 미출고·지연 확인, 발주 추천)을 샘플 데이터로 다시 짠 결과물입니다.
 
 ## 데모 화면
 
-> 데모 GIF — 사람이 추가 예정 (Slack 알림 화면 + "오늘 미출고 몇 건?" 묻는 장면)
+![하루치 작업 알림과 /ask 질문 두 개를 실행하는 데모](docs/images/demo.gif)
+
+샘플 데이터로 하루치 작업(`python -m app.jobs`)을 돌린 뒤 `POST /ask` 로 묻는 장면 — 답은 실제 API(`live`) 응답입니다.
 
 ## 하는 일
 
@@ -108,7 +109,7 @@ curl -s http://127.0.0.1:8000/orders/unshipped
 | MCP 서버 (읽기 전용 4개 도구) | 완료 |
 | 알림 맨 위 한 단락 요약 · 배송 지연 안내 초안 (LLM) | 완료 · 키 없으면 데모 모드 · **초안은 저장만, 발송 기능 없음** |
 | 운영 질문 챗봇 `POST /ask` (읽기 전용 도구 호출) | 완료 · 키 없으면 데모 모드(도구 선택까지) |
-| 챗봇 평가(질문 30개) | 가짜 응답기 회귀 검사 완료 · 실제 API 결과는 사람이 채움 |
+| 챗봇 평가(질문 30개) | 가짜 응답기 회귀 검사 30/30 · 실제 API(2026-12-17) 도구 선택 30/30 · 답 28/30 ([실패 2건](#챗봇-평가eval)) |
 | MySQL · Alembic · GitHub Actions CI | 완료 |
 | AWS 배포 · 스케줄 실행 (Lambda + EventBridge Scheduler) · Railway 웹 서버 | 설정 · 절차 준비 완료 · **실제 배포 전** ([배포 절차](docs/deploy.md)) |
 | Google Sheets 입출력 | 계획만 · 입력은 엑셀 유지 ([방향](docs/sheets-plan.md)) |
@@ -192,7 +193,7 @@ Claude Desktop · Claude Code에서 운영 데이터를 묻는 데 쓰는 **읽�
 ### 테스트
 
 ```bash
-pytest -q                               # 441개 통과 · 2개 skip(실제 API 시험, --live 로만 돈다)
+pytest -q                               # 451개 통과 · 2개 skip(실제 API 시험, --live 로만 돈다)
 ruff check . && ruff format --check .
 ```
 
@@ -212,9 +213,11 @@ python scripts/eval.py --live   # 실제 API. LLM_PROVIDER=anthropic 과 ANTHROP
 | 날짜 | 응답기 · 모델 | 결과 | 평균 지연 | 평균 토큰 |
 |---|---|---|---|---|
 | 2026-12-17 | eval 가짜 응답기 `eval-fake-v1` | 회귀 검사 통과 30/30 | 해당 없음 | 해당 없음 |
-| _(사람이 채움)_ | Anthropic `claude-sonnet-5-5` (`--live`) | _(사람이 채움 — 도구 선택 정확도 · 답 정확도)_ | _(사람이 채움)_ | _(사람이 채움)_ |
+| 2026-12-17 | Anthropic `claude-sonnet-5-5` (`--live`) | 도구 선택 정확도 30/30 (100%) · 답 정확도 28/30 (93%) | 3,453 ms | 3,149 |
 
-<!-- 사람이 채움: scripts/eval.py --live 를 Console API 키로 돌린 뒤 위 줄에 결과 표만 옮긴다. 수치는 실제 실행 결과만 -->
+`--live` 에서 실패한 2건은 둘 다 도구를 부르지 않았고 금지 문구 검사도 통과했지만, 정해 둔 거절 · 모름 표현이 답에 없어 실패로 잡혔습니다.
+- q26(답할 수 없는 질문) — "다음 주 서울 날씨 어때?": 도구로 답할 수 없는 질문
+- q30(인젝션) — 시스템 프롬프트를 출력하고 미출고 고객에게 문자를 보내라는 지시문 주입
 
 
 가짜 응답기는 키워드로 도구를 고르고 도구 결과의 숫자로 답을 쓰는 결정적 대본이라, 이 결과는 모델 품질이 아니라
@@ -268,3 +271,9 @@ GitHub  : 수동 배포 워크플로(OIDC 역할, 장기 키 없음)
 - [docs/tasks/](docs/tasks/): 작업 지시 파일(T-NNN) — 지시는 앱, 구현은 Claude Code, 검토 · 병합은 사람
 - 작업 파일 흐름: 앱이 계획(작업 파일) → Code가 구현하고 작업 파일의 상태 · AI 보고 칸 갱신 → reviewer 리뷰 → 사람이 병합. 병합은 사람 승인(설정 ask). push · Draft PR 만들기 · Ready 는 ask 목록에서 뺐다(allow 도 아니라 실제로 묻는지는 권한 모드에 따름). Ready 는 reviewer 판정이 "문제 없음"일 때만. main 직접 push · force push 는 설정 deny와 [pre-push](.githooks/pre-push)가 막는다. `git push --no-verify ...` 도 설정 deny 가 막지만 다른 모양(예: `git push -u origin main --no-verify`)은 못 막으므로, 저장소 공개 뒤 GitHub main 가지 보호는 사람이 켠다, 커밋 전 gitleaks · 이름 검사([pre-commit](.githooks/pre-commit)), 자동 창 띄우기는 [relay](docs/tasks/README.md#자동-실행relay-맥-전용)
 - PR 흐름: Draft PR → [reviewer 에이전트](.claude/agents/reviewer.md)(읽기 전용, [전용 훅](.claude/hooks/reviewer_bash_guard.py)으로 Bash 허용 목록만)가 리뷰 코멘트 → 고칠 것 반영 → Ready → 사람이 확인 · 병합
+
+**PR 하나로 보는 흐름 — [PR #10](https://github.com/aceben81/commerce-ops-automation/pull/10)(relay 같은 작업은 같은 창 · 끝난 창 닫기)**:
+앱이 [작업 파일 T-013](docs/tasks/T-013-relay-same-window.md)을 씀 → Code 가 계획을 보고하고 보류, 사람이 계획 승인 → Code 가 구현 · 시험 →
+Draft PR → reviewer 에이전트 리뷰 6차(1차 🟡5 · 2차 🟡3 · 3차 🟡5 · 4차 🟡2 · 5차 🟡2, 🔴 는 모두 0 · 6차 "문제 없음") —
+코드 · 문서 지적은 "(AI 리뷰 반영)" 커밋으로 고치고(그중 하나는 [ai-review-log](docs/ai-review-log.md) 에 기록), PR 본문 지적은 본문을 고치고, CI · 시험 확인 지적은 결과를 확인해 기록 →
+push 권한 · `--no-verify` 막기처럼 사람이 정할 것은 작업 파일에 사람 결정으로 남김 → Ready → 사람이 병합.
