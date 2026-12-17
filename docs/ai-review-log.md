@@ -236,6 +236,13 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 - **재발 방지**: `tests/test_reviewer_agent.py:test_reviewer_checks_pr_body_against_template` — 템플릿 칸 이름과 reviewer 가 보는 칸 이름이 맞는지
 - **근거**: `docs/tasks/T-012-relay-plist-path.md` · `docs/tasks/T-013-relay-same-window.md`, 커밋 `74c8cd5` · `27e2c36` · `f0276bb`
 
+### 29. API 문서 모듈 별칭이 지역 변수와 겹치고, 응답 값 비교 시험이 빠짐 (T-015 · PR #15)
+- **무엇이 틀렸나**: `app/api.py` 에서 문서 모듈을 `api_docs as d` 로 가져와, `upload_xlsx` 안의 `with tempfile.TemporaryDirectory() as d:` 와 이름이 겹쳤다(지금 동작은 문제 없지만 그 함수 안에서 `d.` 를 쓰면 다른 것을 가리킴). 또 계획에는 응답을 "키 · 값까지 비교"한다고 썼는데 시험은 키 집합만 봐서, 응답 모델이 값을 바꾸는 경우(예: Decimal → float)를 잡지 못했다. 값 비교는 손으로 한 번만 하고 시험에 남기지 않았다
+- **어떻게 찾았나**: **AI 리뷰** — reviewer 에이전트 1차 리뷰 🟡 2건(PR #15)
+- **어떻게 고쳤나**: 별칭을 `docs` 로 바꿈(`69256cf`). 조회 함수 결과를 응답 모델 없이 JSON 으로 바꾼 값과 API 응답을 값까지 비교하는 시험 추가(`3e82f09`)
+- **재발 방지**: `tests/test_api_docs.py:test_response_values_unchanged_by_response_model` — 빈 목록끼리 비교하지 않게 결과가 있는지도 확인
+- **근거**: `docs/tasks/T-015-api-docs.md`, 커밋 `69256cf` · `3e82f09`(PR #15)
+
 ## 작성자 직접 검토 사례
 
 <!-- TODO(작성자): 다른 개인 프로젝트에서 AI 결과를 직접 고친 실제 사례 2~3건. 회사 코드·고객 정보 없이 설명만. -->
