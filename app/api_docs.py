@@ -25,16 +25,21 @@ OPENAPI_TAGS = [
     {"name": TAG_ASK, "description": "운영 질문 챗봇 — 읽기 전용 조회 도구만 부른다"},
 ]
 
+# 실제 API 평가 결과(README "챗봇 평가")
+EVAL_URL = "https://github.com/aceben81/commerce-ops-automation#챗봇-평가eval"
+
 
 def app_description(s: Settings) -> str:
     return f"""판매채널 주문 수집 → 송장 매칭 · 등록 → 미출고 · 배송 지연 알림 → 재고 알림 · 발주 추천을
 자동화하는 **데모**입니다.
-실제 판매채널 · 택배사 API 대신 mock 어댑터와 가짜 샘플 데이터를 씁니다(실제 고객 정보 없음).
+실제 판매채널 · 택배사 API 대신 mock 어댑터와 가짜 샘플 데이터를 사용합니다(실제 고객 정보 없음).
 
 ### 데모 모드
 - **API 키 없음** — `/ask` 는 실제 AI 대신 가짜 응답기가 답합니다(답 첫 줄에 "데모 모드" 안내, `mode: "demo"`).
+  실제 API 연결은 따로 확인했습니다 — 2026-12-17 Anthropic `claude-sonnet-5-5` 로 질문 30개를 평가해
+  도구 선택 30/30 · 답 28/30 ([README 챗봇 평가]({EVAL_URL})).
 - **켜질 때마다 샘플 데이터로 다시 만듭니다** — 올린 엑셀 주문은 다시 켜지면 사라집니다.
-- **기준 시각은 `DEMO_NOW`** — 샘플 데이터가 고정 날짜라서, "오늘"은 서버 시계가 아니라 `DEMO_NOW`(한국 시간)입니다.
+- **기준 시각은 `DEMO_NOW`** — 샘플 데이터가 고정 날짜라서, "오늘"은 서버 시계가 아니라 `DEMO_NOW`(GMT+9)입니다.
 
 ### 눌러 볼 순서
 1. `GET /orders/unshipped` → **Try it out** → **Execute**: 오래 안 나간 주문과 기다린 날 수
@@ -85,7 +90,7 @@ UPLOAD_DESCRIPTION = """API 가 없는 채널 · 수기 주문을 엑셀(.xlsx)�
 |---|---|---|
 | 채널 | manual | 판매채널 이름 |
 | 주문번호 | M-1 | 채널 안에서의 주문번호 |
-| 주문일시 | 2026-12-14T08:00:00 | 엑셀 날짜 칸 또는 ISO 형식 글자(한국 시간) |
+| 주문일시 | 2026-12-14T08:00:00 | 엑셀 날짜 칸 또는 ISO 형식 글자(GMT+9) |
 | 수령인 | 김테스트 | |
 | 우편번호 | 12345 | 5자리(앞 0이 빠지면 채움) |
 | SKU | DESK-1200 | 상품 코드 |
@@ -117,7 +122,7 @@ class HealthOut(BaseModel):
 class UnshippedOrderOut(BaseModel):
     channel: str = Field(description="판매채널", examples=["smartstore"])
     channel_order_id: str = Field(description="채널 주문번호", examples=["2026000005"])
-    ordered_at: datetime = Field(description="주문일시(한국 시간)", examples=["2026-11-18T10:00:00"])
+    ordered_at: datetime = Field(description="주문일시(GMT+9)", examples=["2026-11-18T10:00:00"])
     days_waiting: int = Field(description="주문 후 지난 날 수(기준 시각 기준)", examples=[26])
 
 
