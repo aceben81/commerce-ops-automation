@@ -9,6 +9,7 @@ from app.config import Settings
 from app.models import Order
 from app.services.alerts import find_delayed, find_unshipped
 from app.services.inventory import stock_report
+from app.shipping import legacy_status
 
 
 def unshipped_orders(session: Session, settings: Settings, now) -> list[dict]:
@@ -16,7 +17,7 @@ def unshipped_orders(session: Session, settings: Settings, now) -> list[dict]:
 
 
 def delayed_shipments(session: Session, settings: Settings, now) -> list[dict]:
-    return [asdict(d) for d in find_delayed(session, now, settings.stalled_after_days)]
+    return [asdict(d) for d in find_delayed(session, now, settings.stalled_after_days, settings.pickup_after_days)]
 
 
 def low_stock(session: Session, settings: Settings, now) -> list[dict]:
@@ -54,12 +55,16 @@ def find_order(session: Session, channel: str, channel_order_id: str) -> dict | 
         "channel": order.channel,
         "channel_order_id": order.channel_order_id,
         "ordered_at": order.ordered_at.isoformat(),
-        "status": order.status,
+        "status": legacy_status(order),
+        "order_status": order.status,
+        "review_reason": order.review_reason,
         "recipient_name": order.recipient_name,
         "items": [{"sku": i.sku, "quantity": i.quantity} for i in order.items],
         "shipment": None
         if s is None
         else {
+            "stage": s.stage,
+            "stage_changed_at": s.stage_changed_at.isoformat() if s.stage_changed_at else None,
             "carrier": s.carrier,
             "tracking_no": s.tracking_no,
             "last_status": s.last_status,

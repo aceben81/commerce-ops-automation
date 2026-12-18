@@ -90,6 +90,9 @@ def test_response_shape_unchanged(client):
         "tracking_no",
         "last_status",
         "days_stalled",
+        "delay_kind",
+        "shipment_stage",
+        "since",
     }
     assert set(client.get("/inventory/low-stock").json()[0]) == {
         "sku",

@@ -19,7 +19,8 @@ class Order(Base):
     channel: Mapped[str] = mapped_column(String(30))
     channel_order_id: Mapped[str] = mapped_column(String(64))
     ordered_at: Mapped[datetime] = mapped_column(DateTime)
-    status: Mapped[str] = mapped_column(String(20), default="NEW")  # NEW / SHIPPED / DELIVERED / CANCELED
+    status: Mapped[str] = mapped_column(String(20), default="NEW")  # NEW / CANCELED (배송 상태는 Shipment에 보존)
+    review_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
     recipient_name: Mapped[str] = mapped_column(String(50))
     recipient_zipcode: Mapped[str] = mapped_column(String(10))
 
@@ -49,6 +50,8 @@ class Shipment(Base):
     tracking_no: Mapped[str] = mapped_column(String(40))
     registered_to_channel: Mapped[bool] = mapped_column(default=False)
     register_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    stage: Mapped[str] = mapped_column(String(20), default="INVOICED")
+    stage_changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
     last_status_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)

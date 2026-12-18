@@ -18,7 +18,8 @@ def build_daily_message(
     if delayed:
         lines.append(f"*배송 지연 {len(delayed)}건*")
         lines += [
-            f"• {d.channel} {d.channel_order_id} {d.carrier} {d.tracking_no} — '{d.last_status}' {d.days_stalled}일째"
+            f"• {d.channel} {d.channel_order_id} {d.carrier} {d.tracking_no} — "
+            f"{('미집하' if d.delay_kind == 'AWAITING_PICKUP' else '배송 중 지연')} '{d.last_status}' {d.days_stalled}일째"
             for d in delayed[:limit]
         ]
     if short:

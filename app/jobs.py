@@ -2,7 +2,7 @@
 
 import logging
 import os
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,7 +15,7 @@ from app.llm.ops_fake_provider import OpsFakeProvider
 from app.log_redact import install_secret_redaction
 from app.notify.base import ConsoleNotifier, Notifier
 from app.notify.slack import SlackNotifier
-from app.services.alerts import find_delayed, find_unshipped, refresh_tracking
+from app.services.alerts import find_delayed, find_unshipped, manual_reviews, refresh_tracking
 from app.services.daily_summary import make_daily_summary, summary_numbers
 from app.services.inventory import stock_report
 from app.services.invoices import InvoiceRow, match_invoices, read_invoices_csv, register_pending_invoices
@@ -46,20 +46,34 @@ def run_daily(
 
     순서(T-005 결정): 요약(전체 예산 OPS_SUMMARY_BUDGET_S 안에서만) → 알림 발송 → 초안.
     초안은 알림을 보낸 뒤에 만들므로 초안 호출 · 저장이 느리거나 실패해도 알림은 늦어지거나 막히지 않는다."""
+    # 기존 송장의 집하를 먼저 반영하여 이미 집하된 주문을 자동 취소하지 않는다.
+    refresh_tracking(session, tracking)
     since = now - timedelta(days=settings.sales_window_days)
     ingested = {name: ingest_orders(session, a.fetch_orders(since)).created for name, a in adapters.items()}
     matched = match_invoices(session, invoice_rows, now) if invoice_rows else None
+    if matched and matched.shipment_ids:
+        refresh_tracking(session, tracking, shipment_ids=matched.shipment_ids)
     reg = register_pending_invoices(session, adapters)
-    refresh_tracking(session, tracking)
     unshipped = find_unshipped(session, now, settings.unshipped_after_days)
-    delayed = find_delayed(session, now, settings.stalled_after_days)
+    delayed = find_delayed(session, now, settings.stalled_after_days, settings.pickup_after_days)
     stock = stock_report(session, now, settings.sales_window_days, settings.safety_days, settings.overstock_days)
     sections = [build_daily_message(unshipped, delayed, stock)]
     if reg.gave_up:
         sections.append(f"*송장 등록 실패(수동 확인 필요) {len(reg.gave_up)}건*\n" + "\n".join(f"• {x}" for x in reg.gave_up))
-    if matched and (matched.unknown_orders or matched.conflicts):
-        lines = [f"• 주문 없음: {x}" for x in matched.unknown_orders] + [f"• 송장 충돌: {x}" for x in matched.conflicts]
-        sections.append("*송장 매칭 확인 필요*\n" + "\n".join(lines))
+    if matched:
+        issues = [r for r in matched.rows if r.outcome not in {"matched", "duplicate"}]
+        if issues:
+            actions = {
+                "FIX_INPUT_THEN_REPROCESS": "입력 확인·수정 후 재처리",
+                "CANCELED_DO_NOT_RETRY": "취소로 차단·재처리 제외",
+                "MANUAL_REVIEW_REQUIRED": "수동 확인 전 차단",
+            }
+            lines = [f"• 행 {r.row_number} {r.channel}:{r.channel_order_id} {r.reason} ({actions[r.action]})" for r in issues]
+            sections.append("*송장 매칭 확인 필요*\n" + "\n".join(lines))
+    reviews = manual_reviews(session)
+    if reviews:
+        review_lines = [f"• {r['channel']}:{r['channel_order_id']} {r['reason']}" for r in reviews]
+        sections.append("*취소/배송 수동 확인*\n" + "\n".join(review_lines))
     msg = "\n".join(s for s in sections if s)
     summary = None
     # 요약은 LLM 호출 한 번이고 공급자는 시간 초과를 재시도하지 않으므로, 그 호출의 상한을 예산 이하로 두면 전체가 예산 안에 든다.
@@ -98,6 +112,7 @@ def run_daily(
     return {
         "ingested": ingested,
         "invoices_matched": matched.matched if matched else 0,
+        "invoice_matching": asdict(matched) if matched else None,
         "invoices_registered": reg.registered,
         "unshipped": len(unshipped),
         "delayed": len(delayed),

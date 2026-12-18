@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.db import Base, make_engine, make_session_factory
 from app.jobs import current_time
 from app.llm import DEMO_NOTICE, LLMError, LLMProvider, get_provider
+from app.services.alerts import manual_reviews
 from app.services.orders import ingest_orders
 
 settings = get_settings()
@@ -142,3 +143,8 @@ def ask(body: Annotated[docs.AskIn, Body(openapi_examples=docs.ASK_EXAMPLES)], s
         },
         "latency_ms": r.latency_ms,
     }
+
+
+@app.get("/orders/manual-review", tags=[docs.TAG_ORDERS], summary="취소/배송 수동 확인 목록")
+def order_manual_reviews(session: DB) -> list[dict]:
+    return manual_reviews(session)

@@ -21,7 +21,7 @@ class CoupangMockAdapter(ChannelAdapter):
     def fetch_orders(self, since: datetime) -> list[CommonOrder]:
         raw = json.loads(self.data_file.read_text(encoding="utf-8"))
         orders = [self._to_common(r) for r in raw["data"]]
-        return [o for o in orders if o.ordered_at >= since]
+        return [o for o in orders if o.ordered_at >= since or o.status == "CANCELED"]
 
     def register_invoice(self, channel_order_id: str, carrier: str, tracking_no: str) -> None:
         self.registered[channel_order_id] = (carrier, tracking_no)
@@ -29,6 +29,7 @@ class CoupangMockAdapter(ChannelAdapter):
     def _to_common(self, r: dict) -> CommonOrder:
         return CommonOrder(
             channel=self.name,
+            status=r.get("status"),
             channel_order_id=str(r["orderId"]),
             ordered_at=datetime.strptime(r["orderedAt"], "%Y-%m-%dT%H:%M:%S"),
             recipient_name=r["receiver"]["name"],
