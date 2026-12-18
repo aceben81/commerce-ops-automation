@@ -39,6 +39,17 @@ SQLite 격리 DB에서 upgrade/check/downgrade/reupgrade와 취소·검토 사�
 검증: LLM_PROVIDER=fake SLACK_WEBHOOK_URL= scripts/check.sh → CHECK_PASS
 검증: LLM_PROVIDER=fake python scripts/eval.py → EVAL_PASS
 
+### R005 — 로컬 커밋 및 MySQL 8.4 CI 검증 보강
+- R002~R004 기능·테스트·작업 기록 25개 파일을 명시적으로 stage하고 staged diff 검사 후 기능 커밋 657745fc665a3d60c975f893e69616caed0f133b로 기록했습니다. 저장소 pre-commit 훅을 활성화해 실행했고 우회하지 않았습니다. 인계 결과·비밀 파일·산출물은 포함하지 않았습니다.
+- 기존 CI 빈 DB upgrade head→check→daily job→downgrade base를 유지하고 별도 MySQL 8.4 서비스 검증 단계를 추가했습니다. GitHub-hosted CI opt-in·고정 일회용 URL·runtime DATABASE_URL 미지정·실제 8.4/DB 이름·빈 스키마/revision 확인 후에만 실행합니다. 기존 DB/운영 DB에는 접속하지 않았습니다.
+- 검증 스크립트는 0002 가짜 주문/배송 이력, 실제 대소문자 무시 collation의 소문자 canceled 사전 검사 실패·데이터/스키마 보존, 0003 이관 결과, downgrade -1·재적용·alembic check, 혼합 송장 배치의 정상 행/복합키 충돌/중복 재처리를 검사하도록 구성했습니다. 실제 MySQL 8.4 실행과 원격 CI 실행은 하지 않았으므로 이 항목의 통과를 주장하지 않습니다. 로컬 MySQL 9.3 초기화도 재시도하지 않았습니다.
+- stream_results는 연결 전체 대신 사전 검사 SELECT 문에만 적용했습니다. 로컬 회귀 시험에서 연결 옵션이 변하지 않고 이후 DDL/조회/검사에 streaming이 남지 않음을 확인했습니다.
+- 로컬 가드/YAML/SQLite 데이터 흐름/이관 회귀 25개, 로깅 간섭 수정 후 관련 운영 알림 포함 61개, 최종 전체 512개 통과·live 2개 기본 제외, fake 평가 30/30입니다. 새 SQLite smoke test가 Alembic 로깅 설정으로 다른 시험을 방해해 최초 전체 검사에서 7개 실패했으며, 해당 로컬 시험 설정을 격리한 뒤 최종 전체 검사를 재실행했습니다. 실패 상태에서는 두 번째 커밋을 진행하지 않았습니다.
+- CI 검증 보강은 기능과 별도 로컬 커밋으로 분리합니다. 최종 커밋 해시는 인계 결과에 기록합니다. 이름 검사는 목록 부재로 제외됐으며 Python 3.12·실제 MySQL 8.4·원격 CI·독립 리뷰는 미실행입니다. push·PR·병합·배포·외부 전송·유료 호출은 하지 않았습니다.
+
+검증: LLM_PROVIDER=fake SLACK_WEBHOOK_URL= scripts/check.sh → CHECK_PASS
+검증: LLM_PROVIDER=fake python scripts/eval.py → EVAL_PASS
+
 ## AI가 정한 것
 - 집하 이후 취소와 취소 후 집하는 주문의 수동 확인 사유에 보존합니다.
 - 충돌 행 격리 개편과 주문당 송장 수 변경은 하지 않습니다.
@@ -52,5 +63,11 @@ SQLite 격리 DB에서 upgrade/check/downgrade/reupgrade와 취소·검토 사�
 - [x] 이관 사전 검사를 원문 스트리밍·Python 정확 일치로 보완
 - [x] 송장 행별 격리·집계·원인/재처리 결과와 기존 알림 연결
 - [x] 혼합/반복/UNIQUE 경합/전체 롤백·동시 세션 시험, 전체 검사와 fake 평가
+
+## 다음 지시 — R005
+- [x] R002~R004 기능 변경 명시적 stage·훅 검사·로컬 기능 커밋
+- [x] MySQL 8.4 CI 전용 가드와 이관/송장 검증 단계 추가
+- [x] SELECT 단위 streaming 옵션 범위와 로컬 회귀 시험 보완
+- [x] 전체 검사·fake 평가·CI 정적 확인 및 실제 MySQL 미실행 기록
 
 공개 문서의 로컬 경로는 일반화했습니다. 검증 명령은 가상환경 활성화를 전제로 하며 실행 결과와 실패 이력은 유지했습니다.

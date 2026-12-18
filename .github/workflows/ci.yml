@@ -50,6 +50,11 @@ jobs:
           alembic check
           python -m app.jobs
           alembic downgrade base
+      - name: T-016 legacy migration and invoice isolation on disposable MySQL 8.4
+        env:
+          T016_MYSQL_CI: "1"
+          T016_MYSQL_CI_URL: mysql+pymysql://app:ci-only-password@127.0.0.1:3306/commerce_ops?charset=utf8mb4
+        run: python scripts/validate_mysql_ci.py
 
   secrets:
     # 공식 릴리스 바이너리를 버전 고정으로 받아 SHA256 확인 뒤 전체 이력을 검사한다.

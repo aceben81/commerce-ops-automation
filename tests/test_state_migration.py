@@ -153,3 +153,26 @@ def test_missing_shipment_cancel_is_not_resurrected_by_downgrade(tmp_path, monke
     command.check(config)
     with engine.connect() as c:
         assert c.execute(text("SELECT status FROM orders")).scalar_one() == "CANCELED"
+
+
+def test_streaming_option_is_scoped_to_preflight_select(tmp_path, monkeypatch):
+    from sqlalchemy.engine import Engine
+
+    url = f"sqlite:///{tmp_path / 'streaming.db'}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "0002")
+    seen = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        seen.append((statement.strip(), bool(context.execution_options.get("stream_results"))))
+        assert not conn.get_execution_options().get("stream_results"), "streaming leaked into connection options"
+
+    event.listen(Engine, "before_cursor_execute", capture)
+    try:
+        command.upgrade(config, "head")
+        command.check(config)
+    finally:
+        event.remove(Engine, "before_cursor_execute", capture)
+    assert [statement for statement, streaming in seen if streaming] == ["SELECT status FROM orders"]
+    assert any(statement.startswith("ALTER TABLE") and not streaming for statement, streaming in seen)

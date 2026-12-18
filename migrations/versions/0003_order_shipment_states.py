@@ -23,7 +23,7 @@ def upgrade():
     # MySQL DDL commits implicitly: validate every legacy status before any DDL/DML.
     bind = op.get_bind()
     # Do not use DISTINCT/NOT IN: MySQL collations may fold case or trailing spaces.
-    with bind.execution_options(stream_results=True).execute(sa.text("SELECT status FROM orders")) as statuses:
+    with bind.execute(sa.text("SELECT status FROM orders").execution_options(stream_results=True)) as statuses:
         for status in statuses.scalars():
             if status not in {"NEW", "CANCELED", "SHIPPED", "DELIVERED"}:
                 raise RuntimeError("Unknown legacy order status; migration aborted")
