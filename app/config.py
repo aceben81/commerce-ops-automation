@@ -12,6 +12,7 @@ class Settings:
     unshipped_after_days: int = field(default_factory=lambda: int(os.getenv("UNSHIPPED_AFTER_DAYS", "2")))
     # 지연: 송장은 있는데 N일째 배송 상태 변화가 없으면 알림
     stalled_after_days: int = field(default_factory=lambda: int(os.getenv("STALLED_AFTER_DAYS", "3")))
+    pickup_after_days: int = field(default_factory=lambda: int(os.getenv("PICKUP_AFTER_DAYS", "3")))
     # 재고 계산 기준
     sales_window_days: int = field(default_factory=lambda: int(os.getenv("SALES_WINDOW_DAYS", "28")))
     safety_days: int = field(default_factory=lambda: int(os.getenv("SAFETY_DAYS", "7")))

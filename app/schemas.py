@@ -1,6 +1,7 @@
 """공통 주문 형식. 모든 채널 어댑터는 이 형식으로 변환해서 돌려준다."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -11,6 +12,7 @@ class CommonItem(BaseModel):
 
 
 class CommonOrder(BaseModel):
+    status: Literal["NEW", "CANCELED"] | None = None
     channel: str
     channel_order_id: str = Field(min_length=1)
     ordered_at: datetime

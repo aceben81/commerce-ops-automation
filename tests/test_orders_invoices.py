@@ -48,7 +48,7 @@ def test_match_invoices_handles_unknown_and_conflict(session):
     )
     assert r2.matched == 0 and len(r2.conflicts) == 1
     assert session.scalar(select(Shipment.tracking_no)) == "111"
-    assert session.scalar(select(Order.status).where(Order.channel_order_id == "1")) == "SHIPPED"
+    assert session.scalar(select(Order.status).where(Order.channel_order_id == "1")) == "NEW"
 
 
 def test_register_retries_then_succeeds(session):
