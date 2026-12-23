@@ -87,6 +87,7 @@ def test_fixture_and_data_checks_on_sqlite_only(tmp_path, monkeypatch, caplog):
         command.upgrade(config, "head")
         command.check(config)
         validation.verify_matching(engine)
+        validation.verify_sales_planning(engine)
         command.downgrade(config, "base")
     finally:
         engine.dispose()

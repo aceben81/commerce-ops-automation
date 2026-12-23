@@ -1,6 +1,7 @@
 """입고 계획의 날짜 경계·기존 호환·수량 제약 및 이관 회귀."""
 
 from datetime import UTC, timedelta
+from decimal import Decimal
 
 import pytest
 from alembic import command
@@ -276,3 +277,20 @@ def test_inbound_demo_new_database_only(tmp_path):
     with pytest.raises(FileExistsError):
         create_demo(path, True)
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("total", [31, Decimal("31")])
+def test_daily_sales_exact_database_types(total):
+    from fractions import Fraction
+
+    from app.services.inventory import daily_sales
+
+    class Result:
+        def all(self):
+            return [("SKU", total)]
+
+    class AggregateSession:
+        def execute(self, statement):
+            return Result()
+
+    assert daily_sales(AggregateSession(), NOW, 30) == {"SKU": Fraction(31, 30)}

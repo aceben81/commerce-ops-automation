@@ -282,3 +282,8 @@ AI(Claude Code)가 만든 코드에서 문제를 찾아 고친 기록입니다. 
 ## 2026-12-23 T-018 R015 (발견: 외부 AI 리뷰, 수정: Codex)
 - 현재고 100000·일판매 1/30에서 소진 시각 변환이 datetime 상한을 넘어 전체 조회·일일 처리를 중단하는 사례를 실패 테스트로 재현했습니다.
 - 정확한 수량 판단은 유지하고 날짜 변환 직전 정수 마이크로초와 datetime.max까지의 범위를 비교합니다. 초과는 depletion_at=null/depletion_reason=OUT_OF_RANGE, 무판매는 NO_SALES로 구분하며 임의 날짜로 치환하지 않습니다. 대량 입고·현재고·정상 SKU 혼합 API·일일 배치·무판매 회귀를 추가했습니다.
+
+## 2026-12-23 T-018 R017 (발견: GitHub Actions MySQL CI, 수정: Codex)
+- MySQL SUM(integer)는 Decimal을 반환하여 Fraction(total, period)의 두 인자 생성자가 TypeError로 실패했습니다. 기존 로컬 MySQL 이관 검증은 무판매 상품이라 판매 집계 경로를 확인하지 못했습니다.
+- 실제 daily_sales 경로에 int31/Decimal31 집계를 주는 시험을 먼저 실행해 Decimal만 실패함을 재현했습니다. Fraction(total)/period로 바꾸어 두 타입 모두 정확한 31/30을 보존합니다. float 변환이나 임의 반올림은 없습니다.
+- CI 격리 MySQL 검증에 실제 판매31/30·추천0·경계 입고20 차감·일일 배치 회귀를 추가했습니다. 새 일회용 로컬 MySQL8.4에서 해당 경로와 0003→0004→0003→head/check, T-016 이관·송장 검증을 확인했습니다.

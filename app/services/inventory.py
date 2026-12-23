@@ -49,7 +49,7 @@ def daily_sales(session: Session, now: datetime, window_days: int) -> dict[str, 
         .where(Order.ordered_at >= since, Order.ordered_at <= now, Order.status != "CANCELED")
         .group_by(OrderItem.sku)
     ).all()
-    return {sku: Fraction(total, window_days) for sku, total in rows}
+    return {sku: Fraction(total) / window_days for sku, total in rows}
 
 
 def stock_report(session: Session, now: datetime, window_days: int, safety_days: int, overstock_days: int) -> list[StockReport]:

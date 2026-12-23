@@ -37,3 +37,9 @@
 - Docker 이미지를 실제 빌드하고 네트워크 없는 컨테이너에서 모듈 실행 INBOUND_DEMO_READY를 확인했습니다. 기본 CMD·배포 설정 변경 없음. 로컬 새 DB 생성도 같은 결과이며 기존 파일 재실행 거부·내용 보존을 시험했습니다.
 - 관련 시험40개 통과, 전체552 passed/2 skipped, scripts/check.sh CHECK_PASS, fake 평가 EVAL_PASS, JS 문법·diff 검사 정상. 임시 Chrome 1440/390에서 정보 카드·간결한 건수·상태·모바일 줄바꿈·키보드 및 소진일 범위 사유 표시 BROWSER_PASS. 화면 범위 사유는 브라우저 데이터 주입, 실제 범위 초과 API·배치는 Python 회귀로 확인했습니다.
 - 독립 재리뷰·원격 CI·운영 DB 검증·실제 외부 발송은 하지 않았습니다. 검증 후 T-018 관련 파일만 로컬 커밋하며 push·PR 변경·병합·배포·유료 호출은 하지 않습니다.
+
+### R017 MySQL 판매 집계 반환 타입 수정
+- CI가 발견한 MySQL SUM의 Decimal 반환과 Fraction 두 인자 생성자 비호환을 daily_sales 실패 시험으로 재현했습니다. Fraction(total)/window_days로 수정하여 정수와 Decimal 모두 정확한 31/30을 유지합니다. 기존 발주0·입고 경계 시험은 유지합니다.
+- 기존 무판매 MySQL 이관 시험이 판매 집계를 검증하지 못한 한계를 AI 리뷰 기록에 남겼습니다. CI 격리 검증에 판매31/기간30·재고31·단위10의 추천0, 30일 뒤20개 입고 차감과 위험 없음, 실제 일일 배치를 추가했습니다.
+- 새 일회용 MySQL8.4에서 판매 포함 검증 및 0003→0004→0003→head/check와 T-016 이관·송장 검증 MYSQL_R017_PASS. 기존/운영 DB 접속 없음. 로컬 전체 검사와 fake 평가 후 수정 커밋·기존 Draft PR #19 브랜치만 일반 push하며 새 PR·Ready·병합·배포·외부 발송·유료 호출은 하지 않습니다.
+- 로컬 최종 검증: 554 passed, 2 skipped, CHECK_PASS. fake 평가 EVAL_PASS, diff 공백 검사 정상. 새 HEAD의 원격 CI 단계별 결과는 인계 결과에 기록합니다.
