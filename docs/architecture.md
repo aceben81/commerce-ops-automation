@@ -35,3 +35,7 @@ flowchart LR
 - 주문: `(channel, channel_order_id)` UNIQUE. 같은 주문을 다시 받으면 건너뛴다.
 - 송장: 주문당 1개, `(carrier, tracking_no)` UNIQUE. 다른 송장이 들어오면 덮어쓰지 않고 충돌로 알린다.
 - 송장 등록: 재시도 가능한 오류는 다음 실행에서 다시 시도, 3회 실패 또는 재시도 불가 오류는 알림으로 넘긴다.
+
+## 확장 설계 제안
+
+현재 구현과 구분한 [3PL 확장 설계 제안과 ERD](3pl-architecture.md)를 참고합니다.
