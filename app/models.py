@@ -1,8 +1,8 @@
 """DB tables. 채널마다 다른 주문을 공통 형식(orders/order_items)으로 저장한다."""
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -86,3 +86,22 @@ class NoticeDraft(Base):
     mode: Mapped[str] = mapped_column(String(10))  # live / demo
     model: Mapped[str] = mapped_column(String(60))
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class InboundSchedule(Base):
+    """입고 기록은 계획용이다. Product.stock은 이미 입고된 수량을 포함한다."""
+
+    __tablename__ = "inbound_schedules"
+    __table_args__ = (
+        UniqueConstraint("reference", name="uq_inbound_reference"),
+        CheckConstraint("quantity >= 0", name="ck_inbound_quantity"),
+        CheckConstraint("received_quantity >= 0 AND received_quantity <= quantity", name="ck_inbound_received"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sku: Mapped[str] = mapped_column(ForeignKey("products.sku"))
+    reference: Mapped[str] = mapped_column(String(100))
+    expected_date: Mapped[date] = mapped_column(Date)
+    quantity: Mapped[int] = mapped_column(Integer)
+    received_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    canceled: Mapped[bool] = mapped_column(Boolean, default=False)

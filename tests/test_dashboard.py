@@ -120,3 +120,62 @@ def test_clock_not_sample_provenance_and_thresholds(client, monkeypatch):
     for key in ("unshipped", "pickup", "delayed", "reviews"):
         days = [r.get("days_waiting", r.get("days_stalled")) for r in d["groups"][key]]
         assert days == sorted(days, reverse=True)
+
+
+def test_read_only_planning_endpoints(client):
+    assert client.get("/inventory/inbound").json() == []
+    assert client.get("/inventory/inbound?delayed_only=true").json() == []
+    rows = client.get("/inventory/planning").json()
+    assert rows and all(not row["schedule_known"] for row in rows)
+    assert client.post("/inventory/inbound", json={}).status_code == 405
+
+
+def test_inbound_snapshot_units_and_states(client):
+    import app.api as api
+    from app.models import InboundSchedule
+    from app.services.inventory import inbound_rows
+    from scripts.make_sample_data import inbound_demo_rows
+
+    with api.SessionLocal() as session:
+        session.add_all([InboundSchedule(**row) for row in inbound_demo_rows()])
+        session.commit()
+        expected = inbound_rows(session, api.current_time(), True)
+    data = client.get("/dashboard/data").json()
+    assert data["groups"]["inbound"] == expected
+    assert data["counts"]["inbound"] == 1
+    assert len({r["state"] for r in data["groups"]["schedules"]}) == 4
+    plan = next(r for r in data["groups"]["planning"] if r["sku"] == "DESK-1200")
+    assert plan["incoming"] == 25 and plan["deductible_incoming"] == 10
+    assert plan["overdue_incoming"] == 15
+
+
+def test_large_stock_mixed_api_and_daily_batch(client):
+    import app.api as api
+    from app.demo import demo_tracking
+    from app.jobs import run_daily
+    from app.models import Order, OrderItem, Product
+    from app.notify.base import ConsoleNotifier
+
+    with api.SessionLocal() as s:
+        now = api.current_time()
+        s.add(Product(sku="RARE", name="가상 대량 상품", stock=1000000, incoming=0, lead_time_days=30, order_unit=10))
+        s.add(
+            Order(
+                channel="mock",
+                channel_order_id="rare-sale",
+                ordered_at=now,
+                status="NEW",
+                recipient_name="가상",
+                recipient_zipcode="00000",
+                items=[OrderItem(sku="RARE", quantity=1)],
+            )
+        )
+        s.commit()
+        result = run_daily(s, {}, demo_tracking(), ConsoleNotifier(), api.settings, now)
+        assert result["overstock"] >= 1
+    for path in ["/inventory/planning", "/dashboard/data", "/inventory/low-stock", "/inventory/reorder"]:
+        assert client.get(path).status_code == 200
+    rows = client.get("/inventory/planning").json()
+    rare = next(r for r in rows if r["sku"] == "RARE")
+    assert rare["depletion_reason"] == "OUT_OF_RANGE" and rare["depletion_at"] is None and rare["reorder_qty"] == 0
+    assert any(r["depletion_reason"] == "NO_SALES" for r in rows)

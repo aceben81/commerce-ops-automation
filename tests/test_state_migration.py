@@ -41,6 +41,7 @@ def test_legacy_upgrade_and_rollback(tmp_path, monkeypatch, repeat):
                     ),
                     {"id": oid, "oid": str(oid), "label": label, "at": "2026-12-03 09:00:00" if label else None},
                 )
+    command.upgrade(config, "0003")
     command.upgrade(config, "head")
     command.check(config)
     with engine.connect() as c:
@@ -60,6 +61,7 @@ def test_legacy_upgrade_and_rollback(tmp_path, monkeypatch, repeat):
             "NEW",
         ]
         assert c.execute(text("SELECT count(*) FROM orders WHERE review_reason IS NOT NULL")).scalar() == 3
+    command.downgrade(config, "0003")
     command.downgrade(config, "0002")
     with engine.connect() as c:
         assert c.execute(text("SELECT status FROM orders ORDER BY id")).scalars().all() == [
@@ -72,6 +74,7 @@ def test_legacy_upgrade_and_rollback(tmp_path, monkeypatch, repeat):
         ]
     assert "stage" not in {col["name"] for col in inspect(engine).get_columns("shipments")}
     if repeat:
+        command.upgrade(config, "0003")
         command.upgrade(config, "head")
         command.check(config)
 
@@ -106,7 +109,7 @@ def test_unknown_status_aborts_before_any_schema_or_data_change(tmp_path, monkey
     event.listen(Engine, "before_cursor_execute", capture)
     try:
         with pytest.raises(RuntimeError, match="Unknown legacy order status"):
-            command.upgrade(config, "head")
+            command.upgrade(config, "0003")
     finally:
         event.remove(Engine, "before_cursor_execute", capture)
     assert not {"ALTER", "CREATE", "DROP", "UPDATE", "INSERT", "DELETE"}.intersection(statements)
@@ -139,16 +142,18 @@ def test_missing_shipment_cancel_is_not_resurrected_by_downgrade(tmp_path, monke
             ),
             {"status": legacy_status},
         )
-    command.upgrade(config, "head")
+    command.upgrade(config, "0003")
     with Session(engine) as session:
         result = ingest_orders(session, [order("x").model_copy(update={"status": "CANCELED"})])
         o = session.query(Order).one()
         assert result.canceled == 1 and result.skipped_duplicates == 0
         assert o.review_reason == f"MIGRATION_MISSING_{legacy_status}_SHIPMENT"
         assert queries.find_order(session, "smartstore", "x")["status"] == "CANCELED"
+    command.downgrade(config, "0003")
     command.downgrade(config, "0002")
     with engine.connect() as c:
         assert c.execute(text("SELECT status FROM orders")).scalar_one() == "CANCELED"
+    command.upgrade(config, "0003")
     command.upgrade(config, "head")
     command.check(config)
     with engine.connect() as c:
@@ -170,6 +175,7 @@ def test_streaming_option_is_scoped_to_preflight_select(tmp_path, monkeypatch):
 
     event.listen(Engine, "before_cursor_execute", capture)
     try:
+        command.upgrade(config, "0003")
         command.upgrade(config, "head")
         command.check(config)
     finally:

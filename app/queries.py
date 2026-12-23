@@ -22,7 +22,20 @@ def delayed_shipments(session: Session, settings: Settings, now) -> list[dict]:
 
 def low_stock(session: Session, settings: Settings, now) -> list[dict]:
     return [
-        asdict(s)
+        {
+            key: getattr(s, key)
+            for key in (
+                "sku",
+                "name",
+                "stock",
+                "incoming",
+                "avg_daily_sales",
+                "days_of_cover",
+                "stockout_soon",
+                "overstock",
+                "reorder_qty",
+            )
+        }
         for s in stock_report(session, now, settings.sales_window_days, settings.safety_days, settings.overstock_days)
         if s.stockout_soon
     ]

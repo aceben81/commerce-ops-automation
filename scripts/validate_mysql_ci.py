@@ -176,10 +176,12 @@ def main() -> None:
             command.upgrade(config, "0002")
             seed_legacy(engine)
             verify_invalid_status(engine, config)
-            command.upgrade(config, "head")
+            command.upgrade(config, "0003")
             verify_migrated(engine)
+            command.upgrade(config, "head")
             command.check(config)
-            command.downgrade(config, "-1")
+            command.downgrade(config, "0003")
+            command.downgrade(config, "0002")
             with engine.connect() as connection:
                 assert connection.execute(text("SELECT status FROM orders ORDER BY id")).scalars().all() == [
                     "SHIPPED",

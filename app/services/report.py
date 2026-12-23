@@ -5,11 +5,16 @@ from app.services.inventory import StockReport
 
 
 def build_daily_message(
-    unshipped: list[UnshippedOrder], delayed: list[DelayedShipment], stock: list[StockReport], limit: int = 10
+    unshipped: list[UnshippedOrder],
+    delayed: list[DelayedShipment],
+    stock: list[StockReport],
+    limit: int = 10,
+    inbound: list[dict] | None = None,
 ) -> str | None:
+    inbound = inbound or []
     short = [s for s in stock if s.stockout_soon]
     over = [s for s in stock if s.overstock]
-    if not (unshipped or delayed or short or over):
+    if not (unshipped or delayed or short or over or inbound):
         return None
     lines = []
     if unshipped:
@@ -31,5 +36,11 @@ def build_daily_message(
             f"• {s.sku} {s.name} — 재고 {s.stock}, "
             + (f"약 {s.days_of_cover:.0f}일분" if s.days_of_cover is not None else "최근 판매 없음")
             for s in over[:limit]
+        ]
+    if inbound:
+        lines.append(f"*입고 지연 {len(inbound)}건 일정*")
+        lines += [
+            f"• {r['sku']} {r['name']} — 예정일 {r['expected_date']}, {r['days_overdue']}일 지연, 미입고 잔량 {r['remaining']}개"
+            for r in inbound[:limit]
         ]
     return "\n".join(lines)
