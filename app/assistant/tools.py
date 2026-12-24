@@ -36,7 +36,10 @@ TOOL_SPECS: list[dict[str, Any]] = [
     },
     {
         "name": "delayed_shipments",
-        "description": "배송 지연 목록. 송장은 있지만 배송 상태가 기준일 이상 바뀌지 않은 건. 오래 멈춘 순.",
+        "description": (
+            "배송 지연 목록. 미집하(PICKUP_AFTER_DAYS)와 집하 이후 지연(STALLED_AFTER_DAYS)을 "
+            "delay_kind와 shipment_stage로 구분. 취소·수동 확인 제외. 오래 멈춘 순."
+        ),
         "input_schema": _no_input(),
         "strict": True,
     },

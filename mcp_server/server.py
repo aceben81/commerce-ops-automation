@@ -37,7 +37,7 @@ def unshipped_orders() -> list[dict]:
 
 @server.tool(title="배송 지연 목록", annotations=READ_ONLY)
 def delayed_shipments() -> list[dict]:
-    """송장은 있지만 배송 상태가 STALLED_AFTER_DAYS 이상 바뀌지 않은 건. 오래 멈춘 순."""
+    """미집하(PICKUP_AFTER_DAYS)와 집하 이후 지연(STALLED_AFTER_DAYS)을 delay_kind로 구분. 취소·수동 확인 제외. 오래 멈춘 순."""
     return _run(queries.delayed_shipments)
 
 

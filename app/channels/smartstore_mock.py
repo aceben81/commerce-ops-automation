@@ -23,7 +23,7 @@ class SmartStoreMockAdapter(ChannelAdapter):
     def fetch_orders(self, since: datetime) -> list[CommonOrder]:
         raw = json.loads(self.data_file.read_text(encoding="utf-8"))
         orders = [self._to_common(r) for r in raw["data"]["contents"]]
-        return [o for o in orders if o.ordered_at >= since]
+        return [o for o in orders if o.ordered_at >= since or o.status == "CANCELED"]
 
     def register_invoice(self, channel_order_id: str, carrier: str, tracking_no: str) -> None:
         if self._fail_left > 0:
@@ -35,6 +35,7 @@ class SmartStoreMockAdapter(ChannelAdapter):
         po = r["productOrder"]
         return CommonOrder(
             channel=self.name,
+            status=po.get("status"),
             channel_order_id=str(r["productOrderId"]),
             ordered_at=datetime.fromisoformat(r["order"]["orderDate"]).replace(tzinfo=None),
             recipient_name=po["shippingAddress"]["name"],

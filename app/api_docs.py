@@ -63,9 +63,10 @@ def unshipped_description(s: Settings) -> str:
 
 def delayed_description(s: Settings) -> str:
     return (
-        f"송장이 붙어 배송 중인데 마지막 상태 변화 후 **{s.stalled_after_days}일 이상**(`STALLED_AFTER_DAYS`) "
+        f"집하 이후 마지막 상태 변화 후 **{s.stalled_after_days}일 이상**(`STALLED_AFTER_DAYS`) "
         "바뀌지 않은 건을 오래 멈춘 순으로 돌려줍니다. 상태 조회 결과가 아예 없으면 송장 등록 시각을 기준으로 봅니다"
-        '(`last_status` = "조회 결과 없음", 집하 자체가 안 된 경우). 없으면 빈 목록 `[]`.'
+        f'(`last_status` = "조회 결과 없음"). 미집하는 송장 발급 후 **{s.pickup_after_days}일**(`PICKUP_AFTER_DAYS`) 기준이며'
+        " 배송 중 지연과 구분합니다. 없으면 빈 목록 `[]`."
     )
 
 
@@ -127,6 +128,9 @@ class UnshippedOrderOut(BaseModel):
 
 
 class DelayedShipmentOut(BaseModel):
+    delay_kind: str = Field(description="AWAITING_PICKUP(송장 발급 후 미집하) / IN_TRANSIT(집하 이후 지연)")
+    shipment_stage: str = Field(description="실제 배송 단계")
+    since: datetime | None = Field(description="지연 판정 기준 시각")
     channel: str = Field(description="판매채널", examples=["coupang"])
     channel_order_id: str = Field(description="채널 주문번호", examples=["C-1001"])
     carrier: str = Field(description="택배사 코드(가짜)", examples=["DEMO"])
