@@ -41,6 +41,8 @@ jobs:
         run: pytest -q
       - name: Chatbot eval (가짜 응답기 회귀 검사, 30/30 아니면 실패)
         run: python scripts/eval.py
+      - name: Extended offline evidence and safety contracts
+        run: python scripts/eval_extended.py
       - name: Migrations and daily job on MySQL
         env:
           DATABASE_URL: mysql+pymysql://app:ci-only-password@127.0.0.1:3306/commerce_ops?charset=utf8mb4
