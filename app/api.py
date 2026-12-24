@@ -21,7 +21,7 @@ from app.jobs import current_time
 from app.llm import DEMO_NOTICE, LLMError, LLMProvider, get_provider
 from app.llm.fake_provider import FakeProvider
 from app.services.alerts import manual_reviews
-from app.services.inventory import stock_report
+from app.services.inventory import inbound_rows, stock_report
 from app.services.orders import ingest_orders
 
 settings = get_settings()
@@ -213,6 +213,9 @@ def dashboard_data(session: DB):
         "low": [s for s in stock if s["stock"] > 0 and s["stockout_soon"]],
         "overstock": [s for s in stock if s["overstock"]],
         "reorder": [s for s in stock if s["reorder_qty"] > 0],
+        "inbound": inbound_rows(session, now, True),
+        "planning": stock,
+        "schedules": inbound_rows(session, now),
     }
     for key in ("unshipped", "pickup", "delayed", "reviews"):
         groups[key].sort(key=lambda row: -row.get("days_waiting", row.get("days_stalled", 0)))
@@ -235,3 +238,20 @@ def dashboard_data(session: DB):
 def dashboard_ask(body: docs.AskIn, session: DB):
     # Never resolves the configured provider: public dashboard cannot call paid LLMs.
     return ask(body, session, FakeProvider())
+
+
+@app.get("/inventory/inbound")
+def inventory_inbound(session: DB, delayed_only: bool = False):
+    """읽기 전용 입고 일정. 현재고는 이미 입고된 수량을 포함합니다."""
+    return inbound_rows(session, current_time(), delayed_only)
+
+
+@app.get("/inventory/planning")
+def inventory_planning(session: DB):
+    """입고 일정 미확인 여부·추천 차감량·지연량·예상 소진일 조회."""
+    return [
+        asdict(row)
+        for row in stock_report(
+            session, current_time(), settings.sales_window_days, settings.safety_days, settings.overstock_days
+        )
+    ]

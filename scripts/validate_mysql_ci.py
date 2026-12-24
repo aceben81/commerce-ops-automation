@@ -154,6 +154,54 @@ def verify_matching(engine):
         assert session.execute(text("SELECT COUNT(*) FROM shipments")).scalar_one() == 8
 
 
+def verify_sales_planning(engine):
+    """CI 서비스 DB에서 실제 SUM 반환 타입과 추천 경계·일일 배치를 검사한다."""
+    from datetime import datetime, timedelta
+    from fractions import Fraction
+
+    from app.config import Settings
+    from app.jobs import run_daily
+    from app.models import InboundSchedule, OrderItem, Product
+    from app.notify.base import ConsoleNotifier
+    from app.services.inventory import daily_sales, stock_report
+    from app.tracking.mock import MockTrackingClient
+
+    now = datetime(2026, 12, 23, 9)
+    with Session(engine) as session:
+        session.add(Product(sku="CI-EXACT", name="가상 경계 상품", stock=31, incoming=0, lead_time_days=30, order_unit=10))
+        session.add(
+            Order(
+                channel="mock",
+                channel_order_id="ci-exact",
+                ordered_at=now,
+                status="NEW",
+                recipient_name="가상",
+                recipient_zipcode="00000",
+                items=[OrderItem(sku="CI-EXACT", quantity=31)],
+            )
+        )
+        session.commit()
+        assert daily_sales(session, now, 30)["CI-EXACT"] == Fraction(31, 30)
+        assert stock_report(session, now, 30, 0, 90)[0].reorder_qty == 0
+        session.add(
+            InboundSchedule(
+                sku="CI-EXACT",
+                reference="CI-EXACT-IN",
+                expected_date=(now + timedelta(days=30)).date(),
+                quantity=20,
+                received_quantity=0,
+                canceled=False,
+            )
+        )
+        session.commit()
+        report = stock_report(session, now, 30, 0, 90)[0]
+        assert report.deductible_incoming == 20 and report.reorder_qty == 0
+        assert not report.intermediate_stockout and not report.stockout_soon
+        settings = Settings(sales_window_days=30, safety_days=0, slack_webhook_url="")
+        result = run_daily(session, {}, MockTrackingClient({}), ConsoleNotifier(), settings, now)
+        assert result["stockout_soon"] == 0
+
+
 def main() -> None:
     url = guard(os.environ)  # Must run before opening any database connection.
     engine = create_engine(url)
@@ -176,10 +224,12 @@ def main() -> None:
             command.upgrade(config, "0002")
             seed_legacy(engine)
             verify_invalid_status(engine, config)
-            command.upgrade(config, "head")
+            command.upgrade(config, "0003")
             verify_migrated(engine)
+            command.upgrade(config, "head")
             command.check(config)
-            command.downgrade(config, "-1")
+            command.downgrade(config, "0003")
+            command.downgrade(config, "0002")
             with engine.connect() as connection:
                 assert connection.execute(text("SELECT status FROM orders ORDER BY id")).scalars().all() == [
                     "SHIPPED",
@@ -192,6 +242,7 @@ def main() -> None:
             command.upgrade(config, "head")
             command.check(config)
             verify_matching(engine)
+            verify_sales_planning(engine)
             command.downgrade(config, "base")
         finally:
             if previous is None:

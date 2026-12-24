@@ -17,7 +17,7 @@ from app.notify.base import ConsoleNotifier, Notifier
 from app.notify.slack import SlackNotifier
 from app.services.alerts import find_delayed, find_unshipped, manual_reviews, refresh_tracking
 from app.services.daily_summary import make_daily_summary, summary_numbers
-from app.services.inventory import stock_report
+from app.services.inventory import inbound_rows, stock_report
 from app.services.invoices import InvoiceRow, match_invoices, read_invoices_csv, register_pending_invoices
 from app.services.notice_drafts import DraftRunResult, create_delay_drafts
 from app.services.orders import ingest_orders
@@ -57,7 +57,7 @@ def run_daily(
     unshipped = find_unshipped(session, now, settings.unshipped_after_days)
     delayed = find_delayed(session, now, settings.stalled_after_days, settings.pickup_after_days)
     stock = stock_report(session, now, settings.sales_window_days, settings.safety_days, settings.overstock_days)
-    sections = [build_daily_message(unshipped, delayed, stock)]
+    sections = [build_daily_message(unshipped, delayed, stock, inbound=inbound_rows(session, now, True))]
     if reg.gave_up:
         sections.append(f"*송장 등록 실패(수동 확인 필요) {len(reg.gave_up)}건*\n" + "\n".join(f"• {x}" for x in reg.gave_up))
     if matched:

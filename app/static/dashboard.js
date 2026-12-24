@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const labels = {
   unshipped: '송장 미등록', pickup: '미집하', delayed: '배송 지연', reviews: '수동 확인',
-  stockout: '품절', low: '품절 임박', overstock: '과재고', reorder: '발주 추천'
+  stockout: '품절', low: '품절 임박', overstock: '과재고', reorder: '발주 추천', inbound: '입고 지연', planning: '입고 계획', schedules: '입고 일정'
 };
 const actions = {
   unshipped: '출고 준비와 송장 등록 여부를 확인하세요.', pickup: '택배 인계와 집하 기록을 확인하세요.',
@@ -38,12 +38,13 @@ function reason(row, key) {
 function showList(key, focus = false) {
   selections[tab] = key;
   $('list-title').textContent = labels[key] + ' 목록';
-  $('action').textContent = actions[key];
+  $('action').textContent = actions[key] || '읽기 전용 · 현재고는 입고 완료량을 포함합니다. 소진일은 일 단위 추정입니다.';
   $('list').replaceChildren();
   const stock = tab === 'stock';
+  const schedule = key === 'inbound' || key === 'schedules';
   const heading = node('div', '');
   heading.className = 'row columns';
-  for (const text of stock ? ['상품', '현재고 · 입고 예정', '추천 수량 · 판매량'] : ['채널 · 주문번호', '경과시간', '사유']) {
+  for (const text of schedule ? ['상품 · 참조', '예정일 · 상태', '미입고 잔량'] : stock ? ['상품', '현재고 · 입고 예정', '추천 수량 · 판매량'] : ['채널 · 주문번호', '경과시간', '사유']) {
     heading.append(node('strong', text));
   }
   $('list').append(heading);
@@ -52,10 +53,19 @@ function showList(key, focus = false) {
   for (const row of rows) {
     const item = node('div', '');
     item.className = 'row';
-    if (stock) {
+    if (schedule) {
+      const states = {PLANNED: '예정', PARTIAL: '부분입고', COMPLETED: '완료', CANCELED: '취소'};
+      item.append(node('strong', row.name + ' · ' + row.sku + ' · ' + row.reference),
+        node('span', row.expected_date + ' · ' + states[row.state] + (row.overdue ? ' · ' + row.days_overdue + '일 지연' : '')),
+        node('span', '미입고 잔량 ' + row.remaining + '개 · 완료량 ' + row.received_quantity + '/' + row.quantity + '개'));
+    } else if (stock) {
       item.append(node('strong', row.name + ' · ' + row.sku),
-        node('span', '재고 ' + row.stock + '개 · 입고 예정 ' + row.incoming + '개'),
-        node('span', '발주 추천 ' + row.reorder_qty + '개 · 일평균 판매 ' + row.avg_daily_sales + '개'));
+        node('span', '현재고 ' + row.stock + '개 · 미입고 잔량 ' + row.incoming + '개\n추천 차감 ' + row.deductible_incoming + '개 · 지연 ' + row.overdue_incoming + '개\n' +
+          (row.schedule_known ? '다음 입고일 ' + (row.next_expected_date || '없음') : '일정 미확인')),
+        node('span', '발주 추천 ' + row.reorder_qty + '개 · 일평균 판매 ' + row.avg_daily_sales + '개\n' +
+          (row.depletion_at ? '예상 소진일 ' + row.depletion_at.slice(0, 10) + ' (일 단위 추정)' : row.depletion_reason === 'OUT_OF_RANGE' ? '소진일: 날짜 표현 범위 초과' : '무판매 · 소진일 미정') +
+          '\n품절 위험 ' + (row.intermediate_stockout || row.stockout_soon ? '있음' : '없음') +
+          '\n추천 근거: ' + row.need_days + '일 수요 ' + row.demand_quantity.toLocaleString('ko-KR', {maximumFractionDigits: 2}) + '개 − 현재고 − 차감량, ' + row.order_unit + '개 단위 올림'));
     } else {
       item.append(node('strong', (channels[row.channel] || row.channel) + ' · ' + row.channel_order_id),
         node('span', elapsed(row, key)), node('span', reason(row, key)));
@@ -68,19 +78,20 @@ function showList(key, focus = false) {
   if (focus) $('list-title').focus({preventScroll: true});
 }
 function render() {
-  const keys = tab === 'stock' ? ['stockout', 'low', 'overstock', 'reorder'] : ['unshipped', 'pickup', 'delayed', 'reviews'];
+  const keys = tab === 'stock' ? ['stockout', 'low', 'overstock', 'reorder', 'inbound', 'planning', 'schedules'] : ['unshipped', 'pickup', 'delayed', 'reviews'];
   $('cards').replaceChildren();
   for (const key of keys) {
     const button = node('button', labels[key]);
     button.type = 'button';
     button.dataset.key = key;
-    button.className = data.counts[key] ? 'urgent' : 'clear';
-    button.append(node('strong', data.counts[key] + (tab === 'stock' ? '개 상품' : '건')),
-      node('small', data.counts[key] ? '확인 필요' : '확인 항목 없음'));
+    const informational = key === 'planning' || key === 'schedules';
+    button.className = !informational && data.counts[key] ? 'urgent' : 'clear';
+    button.append(node('strong', data.counts[key] + (key === 'inbound' || key === 'schedules' ? '건' : tab === 'stock' ? '개 상품' : '건')),
+      node('small', informational ? (key === 'schedules' ? '완료·취소 포함 전체 일정' : '전체 상품 계획') : data.counts[key] ? '확인 필요' : '확인 항목 없음'));
     button.addEventListener('click', event => showList(key, event.detail === 0));
     $('cards').append(button);
   }
-  showList(selections[tab] || keys.find(key => data.counts[key] > 0) || keys[0]);
+  showList(selections[tab] || keys.find(key => !['planning', 'schedules'].includes(key) && data.counts[key] > 0) || keys[0]);
 }
 function setTab(next) {
   tab = next;

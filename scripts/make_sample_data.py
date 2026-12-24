@@ -15,6 +15,8 @@ import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from app.demo_inbound import inbound_demo_rows  # noqa: F401
+
 OUT = Path(__file__).resolve().parent.parent / "sample_data"
 NOW = datetime(2026, 12, 14, 9, 0)
 rng = random.Random(42)
