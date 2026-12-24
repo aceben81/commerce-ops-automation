@@ -159,13 +159,14 @@ erDiagram
     INVOICE ||--o{ INVOICE_LINE : contains
     CHARGE ||--o| INVOICE_LINE : settles
     CHARGE ||--o{ CREDIT : reverses
-    BILLABLE_EVENT o|--o{ BILLABLE_EVENT : adjusts
 ```
+
+**조정 관계:** BillableEvent 동일 테이블의 자기참조입니다. 이벤트별 원본은 0..1개이며 일반 이벤트는 원본이 없고 조정 이벤트는 원본 1개를 필수로 참조합니다. 원본별 조정 이벤트는 0..N개입니다. `(tenant_id, original_event_id)` 복합 FK로 동일 화주의 원본만 연결하며, 조정은 원본 Charge도 동일 화주 복합 FK로 참조합니다. 별도 테이블은 추가하지 않습니다. 이벤트별 최초 Charge 0..1개 규칙은 조정 이벤트에도 동일하게 적용합니다.
 
 출고 작업은 확정 Parcel/작업 이벤트, 반품은 검품 완료 이벤트, 보관은 KST 업무일 종료 시 창고별 스냅샷을 근거로 합니다. 단가 버전·과금 단위·통화·세금·반올림·근거량을 Charge 에 고정하며 재계산으로 과거 청구액을 덮어쓰지 않습니다.
 
 - BillableEvent UQ `(tenant_id, source_type, source_event_id, fee_kind)`. 보관은 날짜·창고·과금 재고 구분을 포함한 안정된 source_event_id 를 발급합니다.
-- 이벤트 하나에는 요금 종류 하나만 둡니다. Charge 에는 fee_kind 를 중복 저장하지 않고 BillableEvent 에서 조회합니다. Charge UQ `(tenant_id, billable_event_id)`로 이벤트당 최초 Charge 는 0..1 개입니다. 소급 요율 조정은 별도 BillableEvent 를 만들고 동일 화주의 원본 이벤트/Charge 를 복합 FK 로 참조합니다. 조정 이벤트도 고유한 원천 참조와 이벤트당 Charge 하나 규칙을 따릅니다.
+- 이벤트 하나에는 요금 종류 하나만 둡니다. Charge 에는 fee_kind 를 중복 저장하지 않고 BillableEvent 에서 조회합니다. Charge UQ `(tenant_id, billable_event_id)`로 이벤트당 최초 Charge 는 0..1 개입니다. 소급 요율 조정은 위 조정 관계에 따라 별도 BillableEvent 로 기록하고 고유한 원천 참조로 재처리 중복을 막습니다.
 - InvoiceLine UQ `(tenant_id, charge_id)`로 확정 청구 중복 배정을 막습니다. 재발행은 같은 Charge 를 새 청구행으로 복제하지 않고 문서 버전/재발행 참조로 원 청구행을 가리킵니다. 발행 후 취소는 Credit/조정 청구로 상쇄하며 청구행 삭제로 재과금하지 않습니다. 모든 참조에 tenant 복합 FK 를 적용합니다. Credit 은 UQ `(tenant_id, external_credit_reference)`로 재시도 중복을 막고 원 Charge 잠금 안에서 누적 상쇄량을 검증합니다. 일반 취소 Credit 은 원 청구액을 넘지 않으며 별도 손해 조정은 독립 승인 이벤트로 다룹니다.
 - 가상 요금 예시는 출고 작업 2 건×100=200, 보관 10 단위×3 일×2=60, 반품 검품 1 건×50=50 으로 세전 310 입니다. 날짜별 보관 스냅샷은 별도 이벤트입니다. 재실행해도 310 이며 반품검품 Credit 50 확정 시 순액 260 입니다. 세금·반올림 계약은 미결입니다.
 
