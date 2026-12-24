@@ -1,10 +1,15 @@
 """조회·업로드용 HTTP API. 실행: uvicorn app.api:app --reload"""
 
+import os
 import tempfile
+from dataclasses import asdict
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Body, Depends, FastAPI, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app import api_docs as docs
@@ -14,7 +19,9 @@ from app.config import get_settings
 from app.db import Base, make_engine, make_session_factory
 from app.jobs import current_time
 from app.llm import DEMO_NOTICE, LLMError, LLMProvider, get_provider
+from app.llm.fake_provider import FakeProvider
 from app.services.alerts import manual_reviews
+from app.services.inventory import stock_report
 from app.services.orders import ingest_orders
 
 settings = get_settings()
@@ -148,3 +155,83 @@ def ask(body: Annotated[docs.AskIn, Body(openapi_examples=docs.ASK_EXAMPLES)], s
 @app.get("/orders/manual-review", tags=[docs.TAG_ORDERS], summary="취소/배송 수동 확인 목록")
 def order_manual_reviews(session: DB) -> list[dict]:
     return manual_reviews(session)
+
+
+STATIC = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def dashboard_page():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/dashboard/data", tags=[docs.TAG_STATUS])
+def dashboard_data(session: DB):
+    now = current_time()
+    delayed = queries.delayed_shipments(session, settings, now)
+    stock = [
+        asdict(s) for s in stock_report(session, now, settings.sales_window_days, settings.safety_days, settings.overstock_days)
+    ]
+    # Explicit projection: no recipient, tracking number, credentials or raw review text.
+    from sqlalchemy import select
+
+    from app.models import Order
+
+    review_labels = {
+        "CANCEL_AFTER_PICKUP": "집하 이후 취소 요청",
+        "PICKUP_AFTER_CANCEL": "취소 이후 집하 확인",
+        "MIGRATION_CONTRADICTION": "이관된 주문·배송 이력 불일치",
+        "MIGRATION_MISSING_SHIPPED_SHIPMENT": "출고 주문의 송장 이력 누락",
+        "MIGRATION_MISSING_DELIVERED_SHIPMENT": "완료 주문의 송장 이력 누락",
+    }
+    reviews = [
+        {
+            "channel": o.channel,
+            "channel_order_id": o.channel_order_id,
+            "days_waiting": max(0, (now - o.ordered_at).days),
+            "reason": " · ".join(
+                review_labels.get(reason, "취소·배송 상태 수동 확인 필요") for reason in o.review_reason.split("|")
+            ),
+        }
+        for o in session.scalars(select(Order).where(Order.review_reason.is_not(None)).order_by(Order.id))
+    ]
+    groups = {
+        "unshipped": queries.unshipped_orders(session, settings, now),
+        "pickup": [
+            {k: d[k] for k in ("channel", "channel_order_id", "days_stalled", "shipment_stage")}
+            for d in delayed
+            if d["delay_kind"] == "AWAITING_PICKUP"
+        ],
+        "delayed": [
+            {k: d[k] for k in ("channel", "channel_order_id", "days_stalled", "shipment_stage")}
+            for d in delayed
+            if d["delay_kind"] == "IN_TRANSIT"
+        ],
+        "reviews": reviews,
+        "stockout": [s for s in stock if s["stock"] <= 0],
+        "low": [s for s in stock if s["stock"] > 0 and s["stockout_soon"]],
+        "overstock": [s for s in stock if s["overstock"]],
+        "reorder": [s for s in stock if s["reorder_qty"] > 0],
+    }
+    for key in ("unshipped", "pickup", "delayed", "reviews"):
+        groups[key].sort(key=lambda row: -row.get("days_waiting", row.get("days_stalled", 0)))
+    return {
+        "fixed_time": bool(os.getenv("DEMO_NOW")),
+        "thresholds": {
+            "unshipped": settings.unshipped_after_days,
+            "pickup": settings.pickup_after_days,
+            "delayed": settings.stalled_after_days,
+        },
+        "now": now.replace(tzinfo=timezone(timedelta(hours=9))).isoformat(),
+        "data_mode": "샘플 출처 미확인",
+        "assistant_mode": "demo",
+        "groups": groups,
+        "counts": {k: len(v) for k, v in groups.items()},
+    }
+
+
+@app.post("/dashboard/ask", response_model=docs.AskOut, tags=[docs.TAG_ASK])
+def dashboard_ask(body: docs.AskIn, session: DB):
+    # Never resolves the configured provider: public dashboard cannot call paid LLMs.
+    return ask(body, session, FakeProvider())
